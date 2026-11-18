@@ -24,9 +24,14 @@ target_compile_options(sqlite3_vendor PRIVATE -w)
 
 add_library(aerodata_core STATIC
     src/version.cpp
+    src/types.cpp
+    src/validation.cpp
+    src/nasr_parser.cpp
+    src/wx_decoder.cpp
+    src/json_io.cpp
 )
 target_include_directories(aerodata_core PUBLIC include)
-target_include_directories(aerodata_core PRIVATE third_party/nlohmann)
+target_include_directories(aerodata_core PUBLIC third_party)
 target_link_libraries(aerodata_core PUBLIC sqlite3_vendor)
 target_compile_options(aerodata_core PRIVATE -Wall -Wextra -Werror)
 target_compile_features(aerodata_core PUBLIC cxx_std_17)
@@ -49,10 +54,15 @@ if(AERODATA_BUILD_TESTS)
     find_package(Threads REQUIRED)
     add_executable(aerodata_tests
         tests/smoke_test.cpp
+        tests/parser_test.cpp
+        tests/wx_test.cpp
+        tests/validation_test.cpp
     )
     target_link_libraries(aerodata_tests PRIVATE aerodata_core GTest::gtest_main Threads::Threads)
     target_compile_options(aerodata_tests PRIVATE -Wall -Wextra -Werror)
-    target_include_directories(aerodata_tests PRIVATE third_party/nlohmann)
+    target_include_directories(aerodata_tests PRIVATE third_party)
+    target_compile_definitions(aerodata_tests PRIVATE
+        AERODATA_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../data/fixtures")
     if(AERODATA_COVERAGE)
         target_compile_options(aerodata_tests PRIVATE --coverage -O0 -g)
         target_link_options(aerodata_tests PRIVATE --coverage)
