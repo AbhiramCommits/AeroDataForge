@@ -34,6 +34,8 @@ add_library(aerodata_core STATIC
     src/sqlite.cpp
     src/spatial_index.cpp
     src/bench.cpp
+    src/sha256.cpp
+    src/publish.cpp
 )
 target_include_directories(aerodata_core PUBLIC include)
 target_include_directories(aerodata_core PUBLIC third_party)
@@ -64,6 +66,7 @@ if(AERODATA_BUILD_TESTS)
         tests/validation_test.cpp
         tests/geo_test.cpp
         tests/spatial_test.cpp
+        tests/publish_test.cpp
     )
     target_link_libraries(aerodata_tests PRIVATE aerodata_core GTest::gtest_main Threads::Threads)
     target_compile_options(aerodata_tests PRIVATE -Wall -Wextra -Werror)

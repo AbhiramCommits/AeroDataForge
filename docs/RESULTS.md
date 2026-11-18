@@ -158,3 +158,79 @@ queries (`mismatches=0`).
 | Geohash buckets | 80,402.542 | 8.0403 | **384.47×** |
 
 C++ test suite: **54 tests run, 54 passed, 0 failed** (1.0 s).
+## Step 4 — versioned publish cycle, diff, and regression gates
+
+AIRAC arithmetic is anchored at the real 2026-01-22 AIRAC date with a 28-day
+cadence. 2026 has 13 cycles: `2026-CYCLE-11` = 2026-10-29, `2026-CYCLE-12` =
+2026-11-26, `2026-CYCLE-13` = 2026-12-24; the next is `2027-CYCLE-01` =
+2027-01-21. Python tests: **22 passed** (cycle arithmetic, every gate, diff
+correctness) in 0.11 s.
+
+### Cycle 1 — 2026-CYCLE-11 (effective 2026-10-29)
+
+```
+publish: cycle=2026-CYCLE-11 airports=40 navaids=25 airways=15 metars=54 tafs=12
+         quarantine=0 attempted=146 db=out/releases/2026-CYCLE-11/aerodata.db
+Release 2026-CYCLE-11 passed all gates
+  counts: {"airports": 40, "airways": 15, "metars": 54, "navaids": 25, "quarantine": 0, "tafs": 12}
+  quarantine rate: 0.0000% (ceiling 5.00%)
+```
+
+### Cycle 2 — 2026-CYCLE-12 (effective 2026-11-26)
+
+Run with `--allow-removals` because two weather stations rotate out of the
+cycle (KELP METAR, KPHX TAF).
+
+```
+publish: cycle=2026-CYCLE-12 airports=40 navaids=25 airways=15 metars=56 tafs=12
+         quarantine=3 attempted=151 db=out/releases/2026-CYCLE-12/aerodata.db
+{"added": 4, "modified": 64, "removed": 2}
+Release 2026-CYCLE-12 passed all gates
+  counts: {"airports": 40, "airways": 15, "metars": 56, "navaids": 25, "quarantine": 3, "tafs": 12}
+  prior: 2026-CYCLE-11 {"airports": 40, "airways": 15, "metars": 54, "navaids": 25, "quarantine": 0, "tafs": 12}
+  authorized removals: {"metars": ["KELP"], "tafs": ["KPHX"]}
+  quarantine rate: 1.9868% (ceiling 5.00%)
+```
+
+Release quarantine rate is 3 / 151 = 1.9868 % across all ingested record
+types (the weather-only rate is 3 / 71 = 4.2254 %).
+
+### Real diff, cycle 11 → cycle 12
+
+`out/releases/2026-CYCLE-12/release_report.{md,json}` (also stored in the
+`release_diff` table, 32,164 bytes of JSON):
+
+| Table | Added | Removed | Modified |
+|---|---:|---:|---:|
+| airports | 0 | 0 | 0 |
+| navaids | 0 | 0 | 0 |
+| airways | 0 | 0 | 0 |
+| metars | 3 | 1 | 53 |
+| tafs | 1 | 1 | 11 |
+| **total** | **4** | **2** | **64** |
+
+Field-level modifications observed: `metars.observation_time` 53,
+`metars.raw_text` 53, `metars.altimeter_inhg` 4, `metars.temp_c` 4,
+`metars.dewpoint_c` 4, `metars.wind_dir_deg` 4, `metars.wind_kt` 4,
+`metars.clouds_json` 3, `metars.gust_kt` 1; `tafs.valid_from` 11,
+`tafs.valid_to` 11, `tafs.periods_json` 11, `tafs.raw_text` 11.
+Added: KFAT, KRNO, KPSP (METAR), KTPA (TAF). Removed: KELP (METAR),
+KPHX (TAF). All 53 common METARs and 11 common TAFs were modified because the
+weather issue time moved from day 29 to day 26; four METARs also changed
+weather values.
+
+### Deliberate gate failure (truncated airport input)
+
+Command used a copy of `nasr_apt.txt` containing only its first 10 records,
+with cycle 13 (2026-12-24) and cycle 12 as the prior release:
+
+```
+EXIT_CODE=2
+
+GATE FAILURE: release 2026-CYCLE-13 was not accepted
+GATE FAILURE: record-count regression in airports: 40 -> 10 (delta -30, -75.00%, allowed ±4 at ±10%)
+GATE FAILURE: 30 previously-present primary key(s) would be removed (airports: ANC, AUS, BNA, BWI, CLE, CLT, CVG, DCA, DTW, EWR, HNL, IAD, IAH, LAS, LGA, MCO, MDW, MIA, OAK, PDX, PHL, PHX, PIT, RDU, SAN, SJC, SLC, SMF, STL, TPA); pass --allow-removals to authorize
+```
+
+The failed release directory and truncated input were then removed; the two
+accepted release DBs remain.

@@ -8,14 +8,14 @@ BUILD_TYPE     ?= Release
 CMAKE          ?= cmake
 CTEST          ?= ctest
 PYTHON         ?= python3
-PYTEST         ?= $(PYTHON) -m pytest
+PYTEST         ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,$(PYTHON)) -m pytest
 AERODATA       := $(CURDIR)/$(BUILD_DIR)/aerodata
 RELEASES       := $(CURDIR)/out/releases
 CYCLE_ID       ?=
 ALLOW_REMOVALS ?=
 CYCLE_ARGS      = $(if $(CYCLE_ID),--cycle-id $(CYCLE_ID),) $(if $(ALLOW_REMOVALS),--allow-removals,)
 
-.PHONY: all build test publish serve clean format coverage fixtures
+.PHONY: all build test publish serve clean format coverage fixtures venv
 
 all: build
 
@@ -47,6 +47,10 @@ format:
 
 fixtures:
 	$(PYTHON) pipeline/tools/generate_fixtures.py
+
+venv:
+	$(PYTHON) -m venv .venv
+	.venv/bin/pip install -r pipeline/requirements-dev.txt
 
 coverage:
 	$(CMAKE) -S cpp -B build-cov -DCMAKE_BUILD_TYPE=Debug -DAERODATA_COVERAGE=ON

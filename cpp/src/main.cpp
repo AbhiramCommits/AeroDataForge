@@ -13,6 +13,7 @@
 #include "aerodata/geo.hpp"
 #include "aerodata/json_io.hpp"
 #include "aerodata/nasr_parser.hpp"
+#include "aerodata/publish.hpp"
 #include "aerodata/spatial_index.hpp"
 #include "aerodata/version.hpp"
 #include "aerodata/wx_decoder.hpp"
@@ -585,6 +586,85 @@ int run_query(const std::vector<std::string>& argv) {
     return 0;
 }
 
+
+void print_publish_help(std::ostream& out) {
+    out << "Usage: aerodata publish [options]\n\n"
+        << "Required:\n"
+        << "  --cycle-id <id>         AIRAC-style cycle identifier, e.g. 2026-CYCLE-11\n"
+        << "  --effective-date <date> Effective date, YYYY-MM-DD\n"
+        << "  --apt <file> --nav <file> --awy <file> --metar <file> --taf <file>\n"
+        << "  --out <file>            SQLite release path (out/releases/<id>/aerodata.db)\n\n"
+        << "Optional:\n"
+        << "  --prior-cycle <id>      Prior cycle recorded in release_meta\n";
+}
+
+int run_publish(const std::vector<std::string>& argv) {
+    std::string error;
+    const auto parsed = parse_arguments(argv, error);
+    if (!parsed) {
+        std::cerr << "aerodata publish: " << error << "\n";
+        return 2;
+    }
+    const Arguments& arguments = *parsed;
+    if (has_flag(arguments, "help")) {
+        print_publish_help(std::cout);
+        return 0;
+    }
+    const auto required = [&arguments](const std::string& name) -> std::optional<std::string> {
+        return option(arguments, name);
+    };
+    const auto cycle_id = required("cycle-id");
+    const auto effective_date = required("effective-date");
+    const auto apt = required("apt");
+    const auto nav = required("nav");
+    const auto awy = required("awy");
+    const auto metar = required("metar");
+    const auto taf = required("taf");
+    const auto out = required("out");
+    if (!cycle_id || !effective_date || !apt || !nav || !awy || !metar || !taf || !out) {
+        std::cerr << "aerodata publish: --cycle-id, --effective-date, --apt, --nav, --awy, "
+                     "--metar, --taf and --out are required\n";
+        print_publish_help(std::cerr);
+        return 2;
+    }
+    aerodata::PublishRequest request;
+    request.cycle_id = *cycle_id;
+    request.effective_date = *effective_date;
+    request.output_path = *out;
+    request.prior_cycle = option(arguments, "prior-cycle").value_or("");
+    request.apt_path = *apt;
+    request.nav_path = *nav;
+    request.awy_path = *awy;
+    request.metar_path = *metar;
+    request.taf_path = *taf;
+    try {
+        const auto summary = aerodata::publish_release(request);
+        nlohmann::json document = {
+            {"cycle_id", summary.cycle_id},
+            {"output", summary.output_path},
+            {"generated_at", summary.generated_at},
+            {"counts", {{"airports", summary.airports},
+                        {"navaids", summary.navaids},
+                        {"airways", summary.airways},
+                        {"metars", summary.metars},
+                        {"tafs", summary.tafs},
+                        {"quarantine", summary.quarantine}}},
+            {"records_attempted", summary.records_attempted},
+            {"quarantine_rate", summary.quarantine_rate}};
+        std::cout << document.dump(2) << '\n';
+        std::cerr << "publish: cycle=" << summary.cycle_id << " airports=" << summary.airports
+                  << " navaids=" << summary.navaids << " airways=" << summary.airways
+                  << " metars=" << summary.metars << " tafs=" << summary.tafs
+                  << " quarantine=" << summary.quarantine
+                  << " attempted=" << summary.records_attempted << " db=" << summary.output_path
+                  << "\n";
+        return 0;
+    } catch (const std::exception& exception) {
+        std::cerr << "aerodata publish: " << exception.what() << "\n";
+        return 1;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -612,8 +692,7 @@ int main(int argc, char** argv) {
         return run_query(rest);
     }
     if (command == "publish") {
-        std::cerr << "aerodata: command '" << command << "' is not wired up yet\n";
-        return 3;
+        return run_publish(rest);
     }
     std::cerr << "aerodata: unknown command '" << command << "'\n\n";
     print_help(std::cerr);
