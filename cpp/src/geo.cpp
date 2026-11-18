@@ -35,8 +35,7 @@ double haversine_nm(const LatLon& from, const LatLon& to) {
     const double dlat = lat2 - lat1;
     const double dlon = to_radians(to.lon - from.lon);
     const double a = std::sin(dlat / 2.0) * std::sin(dlat / 2.0) +
-                     std::cos(lat1) * std::cos(lat2) * std::sin(dlon / 2.0) *
-                         std::sin(dlon / 2.0);
+                     std::cos(lat1) * std::cos(lat2) * std::sin(dlon / 2.0) * std::sin(dlon / 2.0);
     const double clamped = std::clamp(a, 0.0, 1.0);
     return 2.0 * kEarthRadiusNm * std::asin(std::sqrt(clamped));
 }
@@ -46,8 +45,8 @@ double initial_bearing_deg(const LatLon& from, const LatLon& to) {
     const double lat2 = to_radians(to.lat);
     const double dlon = to_radians(to.lon - from.lon);
     const double x = std::sin(dlon) * std::cos(lat2);
-    const double y = std::cos(lat1) * std::sin(lat2) -
-                     std::sin(lat1) * std::cos(lat2) * std::cos(dlon);
+    const double y =
+        std::cos(lat1) * std::sin(lat2) - std::sin(lat1) * std::cos(lat2) * std::cos(dlon);
     double bearing = to_degrees(std::atan2(x, y));
     bearing = std::fmod(bearing + 360.0, 360.0);
     return bearing < 0.0 ? bearing + 360.0 : bearing;

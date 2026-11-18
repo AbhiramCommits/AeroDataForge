@@ -66,8 +66,7 @@ void print_parse_wx_help(std::ostream& out) {
         << "  --quarantine <file>    Quarantine JSONL path (default: out/quarantine.jsonl)\n";
 }
 
-std::optional<Arguments> parse_arguments(const std::vector<std::string>& argv,
-                                         std::string& error) {
+std::optional<Arguments> parse_arguments(const std::vector<std::string>& argv, std::string& error) {
     Arguments arguments;
     for (std::size_t i = 0; i < argv.size(); ++i) {
         const std::string& token = argv[i];
@@ -361,7 +360,6 @@ int run_parse_wx(const std::vector<std::string>& argv) {
     return 0;
 }
 
-
 std::optional<double> parse_double_option(const Arguments& arguments, const std::string& name,
                                           std::string& error) {
     const auto text = option(arguments, name);
@@ -417,21 +415,21 @@ AirportCatalog load_airport_catalog(const std::string& path) {
     std::vector<aerodata::SpatialPoint> points;
     points.reserve(batch.records.size());
     for (std::size_t i = 0; i < batch.records.size(); ++i) {
-        points.push_back(aerodata::SpatialPoint{static_cast<int>(i) + 1,
-                                                batch.records[i].position});
+        points.push_back(
+            aerodata::SpatialPoint{static_cast<int>(i) + 1, batch.records[i].position});
     }
     return AirportCatalog{std::move(batch.records), aerodata::SpatialIndex(std::move(points))};
 }
 
-nlohmann::json nearby_json(const aerodata::NearbyResult& result,
-                           const aerodata::Airport& airport) {
-    return {{"faa_id", airport.faa_id},
-            {"icao_id", airport.icao_id ? nlohmann::json(*airport.icao_id) : nlohmann::json(nullptr)},
-            {"name", airport.name},
-            {"lat", result.position.lat},
-            {"lon", result.position.lon},
-            {"distance_nm", result.distance_nm},
-            {"bearing_deg", result.bearing_deg}};
+nlohmann::json nearby_json(const aerodata::NearbyResult& result, const aerodata::Airport& airport) {
+    return {
+        {"faa_id", airport.faa_id},
+        {"icao_id", airport.icao_id ? nlohmann::json(*airport.icao_id) : nlohmann::json(nullptr)},
+        {"name", airport.name},
+        {"lat", result.position.lat},
+        {"lon", result.position.lon},
+        {"distance_nm", result.distance_nm},
+        {"bearing_deg", result.bearing_deg}};
 }
 
 int run_query(const std::vector<std::string>& argv) {
@@ -460,25 +458,26 @@ int run_query(const std::vector<std::string>& argv) {
             std::cerr << "aerodata query bench: points, queries and k must be positive\n";
             return 2;
         }
-        const auto report = aerodata::run_spatial_benchmark(points, queries, k,
-                                                            static_cast<unsigned int>(seed));
+        const auto report =
+            aerodata::run_spatial_benchmark(points, queries, k, static_cast<unsigned int>(seed));
         nlohmann::json document;
-        document["dataset"] = {{"source", "synthetic"},
-                               {"points", report.points},
-                               {"seed", report.seed}};
+        document["dataset"] = {
+            {"source", "synthetic"}, {"points", report.points}, {"seed", report.seed}};
         document["queries"] = report.queries;
         document["k"] = report.k;
         document["build_ms"] = report.build_ms;
-        document["methods"] = {
-            {"linear", {{"total_us", report.linear.total_us},
-                        {"us_per_query", report.linear.us_per_query},
-                        {"mismatches", report.linear.mismatches}}},
-            {"rtree", {{"total_us", report.rtree.total_us},
-                       {"us_per_query", report.rtree.us_per_query},
-                       {"mismatches", report.rtree.mismatches}}},
-            {"geohash", {{"total_us", report.geohash.total_us},
-                         {"us_per_query", report.geohash.us_per_query},
-                         {"mismatches", report.geohash.mismatches}}}};
+        document["methods"] = {{"linear",
+                                {{"total_us", report.linear.total_us},
+                                 {"us_per_query", report.linear.us_per_query},
+                                 {"mismatches", report.linear.mismatches}}},
+                               {"rtree",
+                                {{"total_us", report.rtree.total_us},
+                                 {"us_per_query", report.rtree.us_per_query},
+                                 {"mismatches", report.rtree.mismatches}}},
+                               {"geohash",
+                                {{"total_us", report.geohash.total_us},
+                                 {"us_per_query", report.geohash.us_per_query},
+                                 {"mismatches", report.geohash.mismatches}}}};
         document["speedup_vs_linear"] = {
             {"rtree", report.rtree.us_per_query == 0.0
                           ? 0.0
@@ -531,8 +530,8 @@ int run_query(const std::vector<std::string>& argv) {
                                     {"floor_ft", airspace.floor_ft},
                                     {"ceiling_ft", airspace.ceiling_ft}});
             }
-            std::cout << nlohmann::json({{"query", aerodata::to_json(query)},
-                                          {"airspaces", features}})
+            std::cout << nlohmann::json(
+                             {{"query", aerodata::to_json(query)}, {"airspaces", features}})
                              .dump(2)
                       << '\n';
         } catch (const std::exception& exception) {
@@ -560,8 +559,8 @@ int run_query(const std::vector<std::string>& argv) {
     if (subcommand == "nearest") {
         const std::size_t k = parse_size_option(arguments, "k", 5, error);
         if (!error.empty() || k == 0) {
-            std::cerr << "aerodata query nearest: " << (error.empty() ? "--k must be positive" : error)
-                      << "\n";
+            std::cerr << "aerodata query nearest: "
+                      << (error.empty() ? "--k must be positive" : error) << "\n";
             return 2;
         }
         for (const auto& result : catalog.index.nearest(query, k, method)) {
@@ -579,13 +578,12 @@ int run_query(const std::vector<std::string>& argv) {
         }
     }
     std::cout << nlohmann::json({{"query", aerodata::to_json(query)},
-                                  {"method", method_text},
-                                  {"results", results}})
+                                 {"method", method_text},
+                                 {"results", results}})
                      .dump(2)
               << '\n';
     return 0;
 }
-
 
 void print_publish_help(std::ostream& out) {
     out << "Usage: aerodata publish [options]\n\n"
@@ -639,18 +637,18 @@ int run_publish(const std::vector<std::string>& argv) {
     request.taf_path = *taf;
     try {
         const auto summary = aerodata::publish_release(request);
-        nlohmann::json document = {
-            {"cycle_id", summary.cycle_id},
-            {"output", summary.output_path},
-            {"generated_at", summary.generated_at},
-            {"counts", {{"airports", summary.airports},
-                        {"navaids", summary.navaids},
-                        {"airways", summary.airways},
-                        {"metars", summary.metars},
-                        {"tafs", summary.tafs},
-                        {"quarantine", summary.quarantine}}},
-            {"records_attempted", summary.records_attempted},
-            {"quarantine_rate", summary.quarantine_rate}};
+        nlohmann::json document = {{"cycle_id", summary.cycle_id},
+                                   {"output", summary.output_path},
+                                   {"generated_at", summary.generated_at},
+                                   {"counts",
+                                    {{"airports", summary.airports},
+                                     {"navaids", summary.navaids},
+                                     {"airways", summary.airways},
+                                     {"metars", summary.metars},
+                                     {"tafs", summary.tafs},
+                                     {"quarantine", summary.quarantine}}},
+                                   {"records_attempted", summary.records_attempted},
+                                   {"quarantine_rate", summary.quarantine_rate}};
         std::cout << document.dump(2) << '\n';
         std::cerr << "publish: cycle=" << summary.cycle_id << " airports=" << summary.airports
                   << " navaids=" << summary.navaids << " airways=" << summary.airways

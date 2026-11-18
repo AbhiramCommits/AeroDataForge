@@ -40,8 +40,7 @@ bool is_leap(int year) {
 }
 
 int days_in_month(int year, int month) {
-    static constexpr std::array<int, 12> kDays{31, 28, 31, 30, 31, 30,
-                                               31, 31, 30, 31, 30, 31};
+    static constexpr std::array<int, 12> kDays{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     if (month < 1 || month > 12) {
         return 0;
     }
@@ -111,7 +110,8 @@ std::optional<std::string> resolve_time(int day, int hour, int minute, const Ref
         return std::nullopt;
     }
 
-    const long long reference_days = days_from_civil(reference.year, reference.month, reference.day);
+    const long long reference_days =
+        days_from_civil(reference.year, reference.month, reference.day);
     std::optional<long long> best_days;
     long long best_delta = 0;
     for (int offset = -1; offset <= 1; ++offset) {
@@ -334,8 +334,7 @@ std::optional<double> parse_altimeter(const std::string& token) {
 }
 
 void add_defect(std::vector<Defect>& defects, const std::string& record_id,
-                const std::string& field_name, const std::string& rule,
-                const std::string& detail) {
+                const std::string& field_name, const std::string& rule, const std::string& detail) {
     defects.push_back(Defect{record_id, field_name, rule, Severity::Error, detail});
 }
 
@@ -352,10 +351,9 @@ std::string find_station(const Tokenized& tokenized, std::size_t& index) {
     return tokenized.tokens[index++];
 }
 
-std::optional<std::string> parse_metar_timestamp(const std::string& token,
-                                                  const RefDate& reference,
-                                                  std::vector<Defect>& defects,
-                                                  const std::string& record_id) {
+std::optional<std::string> parse_metar_timestamp(const std::string& token, const RefDate& reference,
+                                                 std::vector<Defect>& defects,
+                                                 const std::string& record_id) {
     static const std::regex pattern(R"(^([0-9]{2})([0-9]{2})([0-9]{2})Z$)");
     std::smatch match;
     if (!std::regex_match(token, match, pattern)) {
@@ -618,16 +616,14 @@ std::optional<Taf> decode_taf(const std::string& raw_text, const RefDate& refere
             }
             std::smatch change;
             std::regex_match(tokenized.tokens[index + 1], change, validity_pattern);
-            const auto change_from =
-                resolve_time(std::stoi(change[1].str()), std::stoi(change[2].str()), 0, reference,
-                             false, error);
+            const auto change_from = resolve_time(
+                std::stoi(change[1].str()), std::stoi(change[2].str()), 0, reference, false, error);
             if (!change_from) {
                 add_defect(defects, id, "period.from", "taf_change_range", error);
                 return std::nullopt;
             }
-            const auto change_to =
-                resolve_time(std::stoi(change[3].str()), std::stoi(change[4].str()), 0, reference,
-                             true, error);
+            const auto change_to = resolve_time(
+                std::stoi(change[3].str()), std::stoi(change[4].str()), 0, reference, true, error);
             if (!change_to) {
                 add_defect(defects, id, "period.to", "taf_change_range", error);
                 return std::nullopt;

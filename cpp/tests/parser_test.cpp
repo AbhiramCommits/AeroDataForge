@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <unistd.h>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 
 #include "aerodata/nasr_parser.hpp"
 
@@ -20,8 +20,8 @@ class TempFile {
    public:
     explicit TempFile(const std::string& contents) {
         path_ = std::filesystem::temp_directory_path() /
-                ("aerodata-test-" + std::to_string(::getpid()) + "-" +
-                 std::to_string(counter_++) + ".txt");
+                ("aerodata-test-" + std::to_string(::getpid()) + "-" + std::to_string(counter_++) +
+                 ".txt");
         std::ofstream out(path_);
         out << contents;
     }
@@ -70,9 +70,10 @@ TEST(DmsParsing, EnforcesHemisphereLimits) {
 }
 
 TEST(FixedWidth, ColumnBoundariesExtractDocumentedFields) {
-    const std::string line = "APTMSP KMSPMINNEAPOLIS-SAINT PAUL INTL/WOLD-CHAMBERLAIN        MN"
-                             "44-52-59.7000N093-13-15.5000W    841PUBLIC          118.700  4"
-                             "20261029";
+    const std::string line =
+        "APTMSP KMSPMINNEAPOLIS-SAINT PAUL INTL/WOLD-CHAMBERLAIN        MN"
+        "44-52-59.7000N093-13-15.5000W    841PUBLIC          118.700  4"
+        "20261029";
     ASSERT_EQ(line.size(), aerodata::kAptRecordWidth);
     EXPECT_EQ(aerodata::trim(aerodata::field(line, aerodata::kAptColumns[1])), "MSP");
     EXPECT_EQ(aerodata::trim(aerodata::field(line, aerodata::kAptColumns[2])), "KMSP");
@@ -115,9 +116,10 @@ TEST(NasrAirports, QuarantinesTruncatedLineWithReason) {
 }
 
 TEST(NasrAirports, QuarantinesOverlongContent) {
-    std::string line = "APTMSP KMSPMINNEAPOLIS-SAINT PAUL INTL/WOLD-CHAMBERLAIN        MN"
-                       "44-52-59.7000N093-13-15.5000W    841PUBLIC          118.700  4"
-                       "20261029";
+    std::string line =
+        "APTMSP KMSPMINNEAPOLIS-SAINT PAUL INTL/WOLD-CHAMBERLAIN        MN"
+        "44-52-59.7000N093-13-15.5000W    841PUBLIC          118.700  4"
+        "20261029";
     line += "EXTRA";
     TempFile file(line + "\n");
     const aerodata::Validator validator;
@@ -131,9 +133,10 @@ TEST(NasrAirports, QuarantinesOverlongContent) {
 }
 
 TEST(NasrAirports, QuarantinesBadCoordinatesAndElevation) {
-    std::string line = "APTMSP KMSPMINNEAPOLIS-SAINT PAUL INTL/WOLD-CHAMBERLAIN        MN"
-                       "45-99-59.7000N093-13-15.5000W  ABCDE PUBLIC          118.700  4"
-                       "20261029";
+    std::string line =
+        "APTMSP KMSPMINNEAPOLIS-SAINT PAUL INTL/WOLD-CHAMBERLAIN        MN"
+        "45-99-59.7000N093-13-15.5000W  ABCDE PUBLIC          118.700  4"
+        "20261029";
     TempFile file(line + "\n");
     const aerodata::Validator validator;
     const auto batch = aerodata::parse_airport_file(file.path(), validator);

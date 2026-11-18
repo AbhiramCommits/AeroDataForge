@@ -30,8 +30,7 @@ CellSize cell_size(int precision) {
     const int total_bits = precision * 5;
     const int lon_bits = (total_bits + 1) / 2;
     const int lat_bits = total_bits / 2;
-    return {180.0 / static_cast<double>(1 << lat_bits),
-            360.0 / static_cast<double>(1 << lon_bits)};
+    return {180.0 / static_cast<double>(1 << lat_bits), 360.0 / static_cast<double>(1 << lon_bits)};
 }
 
 /** Conservative lower bound in NM from the query to the next geohash ring. */
@@ -54,12 +53,13 @@ NearbyResult make_result(const SpatialPoint& point, const LatLon& query) {
 }
 
 void sort_and_trim(std::vector<NearbyResult>& results, std::size_t limit) {
-    std::sort(results.begin(), results.end(), [](const NearbyResult& left, const NearbyResult& right) {
-        if (left.distance_nm != right.distance_nm) {
-            return left.distance_nm < right.distance_nm;
-        }
-        return left.id < right.id;
-    });
+    std::sort(results.begin(), results.end(),
+              [](const NearbyResult& left, const NearbyResult& right) {
+                  if (left.distance_nm != right.distance_nm) {
+                      return left.distance_nm < right.distance_nm;
+                  }
+                  return left.id < right.id;
+              });
     if (results.size() > limit) {
         results.resize(limit);
     }
@@ -100,7 +100,8 @@ struct SpatialIndex::Impl {
 
     explicit Impl(std::vector<SpatialPoint> input) : points(std::move(input)) {
         database.exec(
-            "CREATE VIRTUAL TABLE points_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);");
+            "CREATE VIRTUAL TABLE points_rtree USING rtree(id, min_lat, max_lat, min_lon, "
+            "max_lon);");
         Statement insert(database,
                          "INSERT INTO points_rtree(id, min_lat, max_lat, min_lon, max_lon) "
                          "VALUES (?, ?, ?, ?, ?)");
@@ -121,8 +122,7 @@ struct SpatialIndex::Impl {
     }
 
     [[nodiscard]] std::vector<std::size_t> bbox_candidates(double lat_min, double lat_max,
-                                                           double lon_min,
-                                                           double lon_max) const {
+                                                           double lon_min, double lon_max) const {
         std::vector<std::size_t> candidates;
         Statement query(database,
                         "SELECT id FROM points_rtree WHERE max_lat >= ? AND min_lat <= ? "
@@ -141,7 +141,8 @@ struct SpatialIndex::Impl {
         return candidates;
     }
 
-    [[nodiscard]] std::vector<std::size_t> geohash_candidates(const LatLon& query, int rings) const {
+    [[nodiscard]] std::vector<std::size_t> geohash_candidates(const LatLon& query,
+                                                              int rings) const {
         std::vector<std::size_t> candidates;
         if (points.empty()) {
             return candidates;
@@ -211,10 +212,9 @@ struct SpatialIndex::Impl {
             const double dlat = radius_nm / kNauticalMilesPerDegree;
             const double cos_lat = std::max(0.01, cos_degrees(query.lat));
             const double dlon = radius_nm / (kNauticalMilesPerDegree * cos_lat);
-            candidates = bbox_candidates(std::max(-90.0, query.lat - dlat),
-                                         std::min(90.0, query.lat + dlat),
-                                         std::max(-180.0, query.lon - dlon),
-                                         std::min(180.0, query.lon + dlon));
+            candidates = bbox_candidates(
+                std::max(-90.0, query.lat - dlat), std::min(90.0, query.lat + dlat),
+                std::max(-180.0, query.lon - dlon), std::min(180.0, query.lon + dlon));
             if (candidates.size() >= k) {
                 std::vector<NearbyResult> results;
                 results.reserve(candidates.size());
@@ -256,8 +256,8 @@ struct SpatialIndex::Impl {
                     best.push_back(make_result(points[index], query));
                 }
                 sort_and_trim(best, k);
-                const double lower_bound = ring_step_nm(query, ring + 1, kGeohashPrecision) *
-                                           static_cast<double>(ring);
+                const double lower_bound =
+                    ring_step_nm(query, ring + 1, kGeohashPrecision) * static_cast<double>(ring);
                 if (best.back().distance_nm < lower_bound) {
                     return best;
                 }
@@ -294,10 +294,9 @@ struct SpatialIndex::Impl {
         const double dlat = radius_nm / kNauticalMilesPerDegree;
         const double cos_lat = std::max(0.01, cos_degrees(query.lat));
         const double dlon = radius_nm / (kNauticalMilesPerDegree * cos_lat);
-        const auto candidates = bbox_candidates(std::max(-90.0, query.lat - dlat),
-                                                std::min(90.0, query.lat + dlat),
-                                                std::max(-180.0, query.lon - dlon),
-                                                std::min(180.0, query.lon + dlon));
+        const auto candidates =
+            bbox_candidates(std::max(-90.0, query.lat - dlat), std::min(90.0, query.lat + dlat),
+                            std::max(-180.0, query.lon - dlon), std::min(180.0, query.lon + dlon));
         std::vector<NearbyResult> results;
         for (const std::size_t index : candidates) {
             const double distance = haversine_nm(query, points[index].position);

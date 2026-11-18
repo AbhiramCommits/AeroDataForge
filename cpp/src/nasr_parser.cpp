@@ -73,7 +73,8 @@ std::optional<double> parse_magnetic_variation(const std::string& text, std::str
         error = "not a magnetic variation (DDD.DE/DDD.DW): '" + text + "'";
         return std::nullopt;
     }
-    const double degrees = std::stod(match[1].str() + (match[2].matched ? "." + match[2].str() : ""));
+    const double degrees =
+        std::stod(match[1].str() + (match[2].matched ? "." + match[2].str() : ""));
     return match[3].str() == "W" ? -degrees : degrees;
 }
 
@@ -124,15 +125,13 @@ void quarantine(ParseBatch<Airway>& batch, const std::string& source, const std:
 
 std::string trim(std::string_view text) {
     std::size_t begin = 0;
-    while (begin < text.size() &&
-           (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r' ||
-            text[begin] == '\n')) {
+    while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t' ||
+                                   text[begin] == '\r' || text[begin] == '\n')) {
         ++begin;
     }
     std::size_t end = text.size();
-    while (end > begin &&
-           (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' ||
-            text[end - 1] == '\n')) {
+    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' ||
+                           text[end - 1] == '\n')) {
         --end;
     }
     return std::string(text.substr(begin, end - begin));
@@ -151,8 +150,7 @@ DmsResult parse_dms(std::string_view text) {
     const std::string input = trim(text);
     std::smatch match;
     if (!std::regex_match(input, match, pattern)) {
-        return {std::nullopt,
-                "not a DMS coordinate (DD-MM-SS.SSSSH): '" + input + "'"};
+        return {std::nullopt, "not a DMS coordinate (DD-MM-SS.SSSSH): '" + input + "'"};
     }
     const int degrees = std::stoi(match[1].str());
     const int minutes = std::stoi(match[2].str());
@@ -196,9 +194,9 @@ ParseBatch<Airport> parse_airport_file(const std::string& path, const Validator&
         std::string id = record_id_or_line(faa, line_number);
         check_width(defects, line, kAptRecordWidth, id, "APT");
         if (trim(field(line, kAptColumns[0])) != "APT") {
-            defects.push_back(make_defect(id, "rec_type", "record_type",
-                                          "expected record type APT, found '" +
-                                              trim(field(line, kAptColumns[0])) + "'"));
+            defects.push_back(make_defect(
+                id, "rec_type", "record_type",
+                "expected record type APT, found '" + trim(field(line, kAptColumns[0])) + "'"));
         }
 
         Airport airport;
@@ -274,9 +272,9 @@ ParseBatch<Navaid> parse_navaid_file(const std::string& path, const Validator& v
         const std::string id = record_id_or_line(ident, line_number);
         check_width(defects, line, kNavRecordWidth, id, "NAV");
         if (trim(field(line, kNavColumns[0])) != "NAV") {
-            defects.push_back(make_defect(id, "rec_type", "record_type",
-                                          "expected record type NAV, found '" +
-                                              trim(field(line, kNavColumns[0])) + "'"));
+            defects.push_back(make_defect(
+                id, "rec_type", "record_type",
+                "expected record type NAV, found '" + trim(field(line, kNavColumns[0])) + "'"));
         }
 
         Navaid navaid;
@@ -308,11 +306,10 @@ ParseBatch<Navaid> parse_navaid_file(const std::string& path, const Validator& v
         } else {
             navaid.frequency_khz = static_cast<int>(*frequency);
         }
-        const auto variation = parse_magnetic_variation(trim(field(line, kNavColumns[6])),
-                                                        coerce_error);
+        const auto variation =
+            parse_magnetic_variation(trim(field(line, kNavColumns[6])), coerce_error);
         if (!coerce_error.empty()) {
-            defects.push_back(make_defect(id, "mag_var", "magnetic_variation_parse",
-                                         coerce_error));
+            defects.push_back(make_defect(id, "mag_var", "magnetic_variation_parse", coerce_error));
         } else if (variation) {
             navaid.magnetic_variation_deg = *variation;
         }
@@ -346,8 +343,8 @@ ParseBatch<Airway> parse_airway_file(const std::string& path, const Validator& v
         const std::string record_type = trim(field(line, kAwyHeaderColumns[0]));
         if (record_type != "AWY") {
             std::vector<Defect> defects;
-            const std::string id = record_id_or_line(trim(field(line, kAwyFixColumns[1])),
-                                                     line_number);
+            const std::string id =
+                record_id_or_line(trim(field(line, kAwyFixColumns[1])), line_number);
             defects.push_back(make_defect(id, "rec_type", "orphan_record",
                                           "expected AWY header, found '" + record_type + "'"));
             quarantine(batch, path, id, std::string(line), std::move(defects));
@@ -368,14 +365,13 @@ ParseBatch<Airway> parse_airway_file(const std::string& path, const Validator& v
             airway.type = *type;
         }
         std::string coerce_error;
-        const auto fix_count = parse_integer(trim(field(line, kAwyHeaderColumns[3])),
-                                             coerce_error);
+        const auto fix_count = parse_integer(trim(field(line, kAwyHeaderColumns[3])), coerce_error);
         if (!fix_count) {
             defects.push_back(make_defect(id, "fix_count", "integer_parse", coerce_error));
         } else if (*fix_count <= 0 || *fix_count > 64) {
-            defects.push_back(make_defect(id, "fix_count", "fix_count_range",
-                                          "fix count " + std::to_string(*fix_count) +
-                                              " outside [1, 64]"));
+            defects.push_back(
+                make_defect(id, "fix_count", "fix_count_range",
+                            "fix count " + std::to_string(*fix_count) + " outside [1, 64]"));
         }
         airway.effective_date = trim(field(line, kAwyHeaderColumns[4]));
 
@@ -407,20 +403,19 @@ ParseBatch<Airway> parse_airway_file(const std::string& path, const Validator& v
                                               "FIX belongs to '" + fix_designator +
                                                   "', header is '" + airway.designator + "'"));
             }
-            const auto seq_number = parse_integer(trim(field(fix_line, kAwyFixColumns[2])),
-                                                  coerce_error);
+            const auto seq_number =
+                parse_integer(trim(field(fix_line, kAwyFixColumns[2])), coerce_error);
             if (!seq_number || *seq_number != static_cast<long long>(seq)) {
                 defects.push_back(make_defect(id, "fix.seq", "fix_sequence",
                                               "expected sequence " + std::to_string(seq) +
                                                   ", found '" +
-                                                  trim(field(fix_line, kAwyFixColumns[2])) +
-                                                  "'"));
+                                                  trim(field(fix_line, kAwyFixColumns[2])) + "'"));
             }
             Fix fix;
             fix.ident = trim(field(fix_line, kAwyFixColumns[3]));
             if (fix.ident.empty()) {
-                defects.push_back(make_defect(id, "fix.ident", "required_field",
-                                              "fix identifier is blank"));
+                defects.push_back(
+                    make_defect(id, "fix.ident", "required_field", "fix identifier is blank"));
             }
             const auto lat = parse_dms(trim(field(fix_line, kAwyFixColumns[4])));
             if (!lat.value) {

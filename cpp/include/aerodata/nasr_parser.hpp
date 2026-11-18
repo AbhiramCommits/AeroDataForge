@@ -25,16 +25,15 @@ inline constexpr std::size_t kAwyHeaderWidth = 25;
 inline constexpr std::size_t kAwyFixWidth = 46;
 
 inline constexpr ColumnSpec kAptColumns[] = {
-    {"rec_type", 1, 3},       {"site_id", 4, 4},          {"icao_id", 8, 4},
-    {"facility_name", 12, 52}, {"state", 64, 2},           {"lat_dms", 66, 14},
-    {"lon_dms", 80, 15},      {"elev_ft", 95, 7},          {"ownership", 102, 16},
-    {"ctaf_mhz", 118, 7},     {"rwy_count", 125, 3},       {"effective", 128, 8},
+    {"rec_type", 1, 3},     {"site_id", 4, 4},    {"icao_id", 8, 4},     {"facility_name", 12, 52},
+    {"state", 64, 2},       {"lat_dms", 66, 14},  {"lon_dms", 80, 15},   {"elev_ft", 95, 7},
+    {"ownership", 102, 16}, {"ctaf_mhz", 118, 7}, {"rwy_count", 125, 3}, {"effective", 128, 8},
 };
 
 inline constexpr ColumnSpec kNavColumns[] = {
-    {"rec_type", 1, 3},   {"ident", 4, 4},    {"nav_type", 8, 6},
-    {"lat_dms", 14, 14},  {"lon_dms", 28, 15}, {"freq_khz", 43, 8},
-    {"mag_var", 51, 7},   {"state", 58, 4},   {"name", 62, 29},
+    {"rec_type", 1, 3},  {"ident", 4, 4},     {"nav_type", 8, 6},
+    {"lat_dms", 14, 14}, {"lon_dms", 28, 15}, {"freq_khz", 43, 8},
+    {"mag_var", 51, 7},  {"state", 58, 4},    {"name", 62, 29},
 };
 
 inline constexpr ColumnSpec kAwyHeaderColumns[] = {
@@ -43,8 +42,8 @@ inline constexpr ColumnSpec kAwyHeaderColumns[] = {
 };
 
 inline constexpr ColumnSpec kAwyFixColumns[] = {
-    {"rec_type", 1, 3},    {"designator", 4, 5}, {"seq", 9, 3},
-    {"fix_ident", 12, 6},  {"lat_dms", 18, 14},  {"lon_dms", 32, 15},
+    {"rec_type", 1, 3},   {"designator", 4, 5}, {"seq", 9, 3},
+    {"fix_ident", 12, 6}, {"lat_dms", 18, 14},  {"lon_dms", 32, 15},
 };
 
 struct DmsResult {

@@ -55,7 +55,8 @@ struct PatternRule {
 /** Declarative rule catalogue; validation and tests read the same table. */
 namespace rules {
 inline constexpr RangeRule kLatitude{"latitude_range", "latitude", -90.0, 90.0, Severity::Error};
-inline constexpr RangeRule kLongitude{"longitude_range", "longitude", -180.0, 180.0, Severity::Error};
+inline constexpr RangeRule kLongitude{"longitude_range", "longitude", -180.0, 180.0,
+                                      Severity::Error};
 inline constexpr RangeRule kElevation{"elevation_range", "elevation_ft", -1500.0, 30000.0,
                                       Severity::Error};
 inline constexpr RangeRule kWindDirection{"wind_direction_range", "wind_dir_deg", 0.0, 360.0,
@@ -74,9 +75,8 @@ inline constexpr RangeRule kCeiling{"ceiling_range", "cloud_base_ft", 0.0, 60000
 inline constexpr RangeRule kCtaf{"ctaf_range", "ctaf_mhz", 118.0, 137.0, Severity::Error};
 inline constexpr RangeRule kRunwayCount{"runway_count_range", "runway_count", 0.0, 20.0,
                                         Severity::Error};
-inline constexpr RangeRule kMagneticVariation{"magnetic_variation_range",
-                                              "magnetic_variation_deg", -30.0, 30.0,
-                                              Severity::Error};
+inline constexpr RangeRule kMagneticVariation{"magnetic_variation_range", "magnetic_variation_deg",
+                                              -30.0, 30.0, Severity::Error};
 
 inline constexpr PatternRule kAirportFaaId{"faa_ident_pattern", "faa_id", "^[A-Z0-9]{3,4}$",
                                            Severity::Error};
@@ -103,13 +103,12 @@ class Validator {
     ValidationResult validate(const Metar& metar) const;
     ValidationResult validate(const Taf& taf) const;
 
-    void check_range(ValidationResult& result, const std::string& record_id,
-                     const RangeRule& rule, std::optional<double> value) const;
+    void check_range(ValidationResult& result, const std::string& record_id, const RangeRule& rule,
+                     std::optional<double> value) const;
     void check_pattern(ValidationResult& result, const std::string& record_id,
                        const PatternRule& rule, const std::string& value) const;
-    void add_error(ValidationResult& result, const std::string& record_id,
-                   const std::string& field, const std::string& rule,
-                   const std::string& detail) const;
+    void add_error(ValidationResult& result, const std::string& record_id, const std::string& field,
+                   const std::string& rule, const std::string& detail) const;
 };
 
 }  // namespace aerodata

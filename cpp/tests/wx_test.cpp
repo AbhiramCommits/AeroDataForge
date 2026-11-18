@@ -54,8 +54,7 @@ TEST(MetarDecoder, DecodesVariableWind) {
 }
 
 TEST(MetarDecoder, DecodesFractionalVisibility) {
-    const auto metar =
-        decode_one("KSEA 291853Z 18006KT 1 1/2SM BR BKN008 12/11 A3005");
+    const auto metar = decode_one("KSEA 291853Z 18006KT 1 1/2SM BR BKN008 12/11 A3005");
     ASSERT_TRUE(metar.visibility_sm.has_value());
     EXPECT_DOUBLE_EQ(*metar.visibility_sm, 1.5);
     EXPECT_EQ(metar.flight_category, aerodata::FlightCategory::IFR);
@@ -106,7 +105,8 @@ TEST(MetarDecoder, DecodesAltimeterQGroup) {
 
 TEST(MetarDecoder, RejectsMissingObservationTime) {
     std::vector<aerodata::Defect> defects;
-    const auto metar = aerodata::decode_metar("KMSP 31012KT 10SM CLR 08/02 A3005", kCycle1, defects);
+    const auto metar =
+        aerodata::decode_metar("KMSP 31012KT 10SM CLR 08/02 A3005", kCycle1, defects);
     EXPECT_FALSE(metar.has_value());
     ASSERT_FALSE(defects.empty());
     EXPECT_EQ(defects.front().rule, "required_group");
@@ -193,8 +193,8 @@ TEST(TafDecoder, SplitsBecmgPeriod) {
 
 TEST(TafDecoder, RejectsImpossibleValidityHour) {
     std::vector<aerodata::Defect> defects;
-    const auto taf = aerodata::decode_taf("KSEA 261720Z 2625/2724 20008KT P6SM SCT050", kCycle2,
-                                           defects);
+    const auto taf =
+        aerodata::decode_taf("KSEA 261720Z 2625/2724 20008KT P6SM SCT050", kCycle2, defects);
     EXPECT_FALSE(taf.has_value());
     ASSERT_FALSE(defects.empty());
     EXPECT_EQ(defects.front().rule, "taf_validity_range");

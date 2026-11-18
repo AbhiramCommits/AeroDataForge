@@ -48,8 +48,8 @@ std::vector<Airspace> load_airspaces(const std::string& path) {
                 continue;
             }
             // GeoJSON order is [longitude, latitude].
-            airspace.ring.push_back(LatLon{coordinate[1].get<double>(),
-                                           coordinate[0].get<double>()});
+            airspace.ring.push_back(
+                LatLon{coordinate[1].get<double>(), coordinate[0].get<double>()});
         }
         if (airspace.ring.size() >= 3) {
             airspaces.push_back(std::move(airspace));

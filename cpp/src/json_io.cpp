@@ -118,22 +118,15 @@ nlohmann::json to_json(const Taf& taf) {
         periods.push_back(to_json(period));
     }
     return {
-        {"station", taf.station},
-        {"issue_time", taf.issue_time},
-        {"valid_from", taf.valid_from},
-        {"valid_to", taf.valid_to},
-        {"periods", periods},
-        {"raw_text", taf.raw_text},
+        {"station", taf.station},   {"issue_time", taf.issue_time}, {"valid_from", taf.valid_from},
+        {"valid_to", taf.valid_to}, {"periods", periods},           {"raw_text", taf.raw_text},
     };
 }
 
 nlohmann::json to_json(const Defect& defect) {
     return {
-        {"record_id", defect.record_id},
-        {"field", defect.field},
-        {"rule", defect.rule},
-        {"severity", to_string(defect.severity)},
-        {"detail", defect.detail},
+        {"record_id", defect.record_id},          {"field", defect.field},   {"rule", defect.rule},
+        {"severity", to_string(defect.severity)}, {"detail", defect.detail},
     };
 }
 

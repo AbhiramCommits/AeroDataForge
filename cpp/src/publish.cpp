@@ -194,9 +194,9 @@ PublishSummary publish_release(const PublishRequest& request) {
     const std::size_t attempted = airports.records_attempted + navaids.records_attempted +
                                   airways.records_attempted + metars.records_attempted +
                                   tafs.records_attempted;
-    const double rate = attempted == 0 ? 0.0
-                                       : static_cast<double>(quarantine.size()) /
-                                             static_cast<double>(attempted);
+    const double rate =
+        attempted == 0 ? 0.0
+                       : static_cast<double>(quarantine.size()) / static_cast<double>(attempted);
 
     const std::string output_path = request.output_path;
     const std::filesystem::path target(output_path);
@@ -215,12 +215,9 @@ PublishSummary publish_release(const PublishRequest& request) {
     checksums[basename_of(request.metar_path)] = sha256_file(request.metar_path);
     checksums[basename_of(request.taf_path)] = sha256_file(request.taf_path);
 
-    const json counts = {{"airports", airports.records.size()},
-                         {"navaids", navaids.records.size()},
-                         {"airways", airways.records.size()},
-                         {"metars", metars.records.size()},
-                         {"tafs", tafs.records.size()},
-                         {"quarantine", quarantine.size()}};
+    const json counts = {{"airports", airports.records.size()}, {"navaids", navaids.records.size()},
+                         {"airways", airways.records.size()},   {"metars", metars.records.size()},
+                         {"tafs", tafs.records.size()},         {"quarantine", quarantine.size()}};
     const std::string generated_at = now_utc();
 
     Sqlite database(output_path);
@@ -229,9 +226,10 @@ PublishSummary publish_release(const PublishRequest& request) {
     database.exec("BEGIN IMMEDIATE;");
 
     {
-        Statement insert(database,
-                         "INSERT INTO airports(id, faa_id, icao_id, name, lat, lon, elevation_ft, "
-                         "ownership, ctaf_mhz, runway_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        Statement insert(
+            database,
+            "INSERT INTO airports(id, faa_id, icao_id, name, lat, lon, elevation_ft, "
+            "ownership, ctaf_mhz, runway_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         for (std::size_t i = 0; i < airports.records.size(); ++i) {
             const auto& airport = airports.records[i];
             insert.bind(1, static_cast<int>(i + 1));
@@ -413,10 +411,12 @@ PublishSummary publish_release(const PublishRequest& request) {
         put("prior_cycle", request.prior_cycle);
     }
 
-    database.exec("INSERT INTO airports_rtree(id, min_lat, max_lat, min_lon, max_lon) "
-                  "SELECT id, lat, lat, lon, lon FROM airports;");
-    database.exec("INSERT INTO navaids_rtree(id, min_lat, max_lat, min_lon, max_lon) "
-                  "SELECT id, lat, lat, lon, lon FROM navaids;");
+    database.exec(
+        "INSERT INTO airports_rtree(id, min_lat, max_lat, min_lon, max_lon) "
+        "SELECT id, lat, lat, lon, lon FROM airports;");
+    database.exec(
+        "INSERT INTO navaids_rtree(id, min_lat, max_lat, min_lon, max_lon) "
+        "SELECT id, lat, lat, lon, lon FROM navaids;");
     database.exec("COMMIT;");
 
     {

@@ -20,10 +20,10 @@ TEST(Sha256, HandlesMultiBlockInput) {
               "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
 }
 
+#include <unistd.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 
 #include <nlohmann/json.hpp>
 
@@ -35,9 +35,9 @@ namespace {
 class TempDirectory {
    public:
     TempDirectory() {
-        path_ = std::filesystem::temp_directory_path() /
-                ("aerodata-publish-" + std::to_string(::getpid()) + "-" +
-                 std::to_string(counter_++));
+        path_ =
+            std::filesystem::temp_directory_path() /
+            ("aerodata-publish-" + std::to_string(::getpid()) + "-" + std::to_string(counter_++));
         std::filesystem::create_directories(path_);
     }
     ~TempDirectory() {
@@ -140,14 +140,17 @@ TEST(Publish, StoresCycleTwoQuarantineWithDefects) {
 
     aerodata::Sqlite database(output, SQLITE_OPEN_READONLY);
     EXPECT_EQ(scalar_int(database, "SELECT COUNT(*) FROM quarantine"), 3);
-    EXPECT_EQ(scalar_int(database,
-                         "SELECT COUNT(*) FROM quarantine WHERE defects_json LIKE '%altimeter_range%'"),
-              1);
-    EXPECT_EQ(scalar_int(database,
-                         "SELECT COUNT(*) FROM quarantine WHERE defects_json LIKE '%gust_speed_range%'"),
-              1);
-    EXPECT_EQ(scalar_int(database,
-                         "SELECT COUNT(*) FROM quarantine WHERE defects_json LIKE '%taf_validity_range%'"),
+    EXPECT_EQ(
+        scalar_int(database,
+                   "SELECT COUNT(*) FROM quarantine WHERE defects_json LIKE '%altimeter_range%'"),
+        1);
+    EXPECT_EQ(
+        scalar_int(database,
+                   "SELECT COUNT(*) FROM quarantine WHERE defects_json LIKE '%gust_speed_range%'"),
+        1);
+    EXPECT_EQ(scalar_int(
+                  database,
+                  "SELECT COUNT(*) FROM quarantine WHERE defects_json LIKE '%taf_validity_range%'"),
               1);
     EXPECT_EQ(meta_value(database, "quarantine_rate"), "0.0198675496689");
 }

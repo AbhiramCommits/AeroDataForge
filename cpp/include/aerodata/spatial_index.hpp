@@ -11,8 +11,8 @@ namespace aerodata {
 enum class SpatialMethod { Linear, RTree, Geohash };
 
 [[nodiscard]] const char* to_string(SpatialMethod method);
-[[nodiscard]] SpatialMethod spatial_method_from_string(const std::string& text,
-                                                       SpatialMethod fallback = SpatialMethod::RTree);
+[[nodiscard]] SpatialMethod spatial_method_from_string(
+    const std::string& text, SpatialMethod fallback = SpatialMethod::RTree);
 
 struct SpatialPoint {
     int id = 0;
@@ -44,13 +44,12 @@ class SpatialIndex {
     [[nodiscard]] std::size_t size() const;
 
     /** k nearest points, ordered by distance then id. */
-    [[nodiscard]] std::vector<NearbyResult> nearest(const LatLon& query, std::size_t k,
-                                                    SpatialMethod method = SpatialMethod::RTree) const;
+    [[nodiscard]] std::vector<NearbyResult> nearest(
+        const LatLon& query, std::size_t k, SpatialMethod method = SpatialMethod::RTree) const;
 
     /** All points within radius_nm, ordered by distance then id. */
     [[nodiscard]] std::vector<NearbyResult> within_radius(
-        const LatLon& query, double radius_nm,
-        SpatialMethod method = SpatialMethod::RTree) const;
+        const LatLon& query, double radius_nm, SpatialMethod method = SpatialMethod::RTree) const;
 
    private:
     struct Impl;

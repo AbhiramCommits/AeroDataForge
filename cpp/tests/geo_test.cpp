@@ -24,8 +24,8 @@ aerodata::LatLon sea() {
 
 TEST(Geodesy, HaversineMatchesKnownAirportPairs) {
     EXPECT_NEAR(aerodata::haversine_nm(msp(), jfk()), 891.597, 0.05);
-    EXPECT_NEAR(aerodata::haversine_nm(jfk(), aerodata::LatLon{33.942528, -118.408056}),
-                2145.901, 0.05);
+    EXPECT_NEAR(aerodata::haversine_nm(jfk(), aerodata::LatLon{33.942528, -118.408056}), 2145.901,
+                0.05);
     EXPECT_NEAR(aerodata::haversine_nm(sfo(), sea()), 590.213, 0.05);
     EXPECT_NEAR(aerodata::haversine_nm(aerodata::LatLon{39.861667, -104.673056},
                                        aerodata::LatLon{25.795306, -80.294583}),
@@ -41,7 +41,8 @@ TEST(Geodesy, InitialBearingMatchesKnownValues) {
 }
 
 TEST(Geodesy, BearingIsNormalisedToZeroTo360) {
-    const double bearing = aerodata::initial_bearing_deg(msp(), aerodata::LatLon{45.88325, -93.220972});
+    const double bearing =
+        aerodata::initial_bearing_deg(msp(), aerodata::LatLon{45.88325, -93.220972});
     EXPECT_GE(bearing, 0.0);
     EXPECT_LT(bearing, 360.0);
     EXPECT_NEAR(bearing, 0.0, 1e-6);
@@ -56,8 +57,7 @@ TEST(Geohash, EncodesTheReferenceExample) {
 TEST(Geohash, BoundsContainTheEncodedPoint) {
     const aerodata::LatLon point{44.88325, -93.220972};
     for (int precision = 1; precision <= 8; ++precision) {
-        const auto bounds = aerodata::geohash_bounds(
-            aerodata::geohash_encode(point, precision));
+        const auto bounds = aerodata::geohash_bounds(aerodata::geohash_encode(point, precision));
         ASSERT_TRUE(bounds.has_value());
         EXPECT_LE(bounds->lat_min, point.lat);
         EXPECT_GE(bounds->lat_max, point.lat);
@@ -80,8 +80,8 @@ TEST(Polygon, RayCastingHandlesSimpleRing) {
 }
 
 TEST(Polygon, HandlesAntimeridianCrossing) {
-    const std::vector<aerodata::LatLon> ring{{-1.0, 179.5}, {-1.0, -179.5},
-                                             {1.0, -179.5},  {1.0, 179.5}};
+    const std::vector<aerodata::LatLon> ring{
+        {-1.0, 179.5}, {-1.0, -179.5}, {1.0, -179.5}, {1.0, 179.5}};
     EXPECT_TRUE(aerodata::point_in_polygon({0.0, 179.9}, ring));
     EXPECT_TRUE(aerodata::point_in_polygon({0.0, -179.9}, ring));
     EXPECT_TRUE(aerodata::point_in_polygon({0.0, 180.0}, ring));

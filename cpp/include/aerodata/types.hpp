@@ -12,9 +12,7 @@ struct LatLon {
     double lat = 0.0;
     double lon = 0.0;
 
-    bool operator==(const LatLon& other) const {
-        return lat == other.lat && lon == other.lon;
-    }
+    bool operator==(const LatLon& other) const { return lat == other.lat && lon == other.lon; }
 };
 
 struct Airport {
@@ -84,7 +82,7 @@ enum class FlightCategory { VFR, MVFR, IFR, LIFR };
 
 struct Metar {
     std::string station;
-    std::string observation_time;  // ISO-8601 UTC
+    std::string observation_time;     // ISO-8601 UTC
     std::optional<int> wind_dir_deg;  // empty for VRB / calm direction unknown
     bool wind_variable = false;       // VRB
     std::optional<int> wind_kt;
@@ -109,8 +107,8 @@ enum class TafPeriodType { BASE, FM, TEMPO, BECMG };
 
 struct ForecastPeriod {
     TafPeriodType type = TafPeriodType::BASE;
-    std::string from;                // ISO-8601 UTC
-    std::optional<std::string> to;   // ISO-8601 UTC; FM periods inherit the TAF end
+    std::string from;                 // ISO-8601 UTC
+    std::optional<std::string> to;    // ISO-8601 UTC; FM periods inherit the TAF end
     std::optional<int> wind_dir_deg;  // empty for VRB
     bool wind_variable = false;
     std::optional<int> wind_kt;
@@ -122,9 +120,9 @@ struct ForecastPeriod {
 
 struct Taf {
     std::string station;
-    std::string issue_time;   // ISO-8601 UTC
-    std::string valid_from;   // ISO-8601 UTC
-    std::string valid_to;     // ISO-8601 UTC
+    std::string issue_time;  // ISO-8601 UTC
+    std::string valid_from;  // ISO-8601 UTC
+    std::string valid_to;    // ISO-8601 UTC
     std::vector<ForecastPeriod> periods;
     std::string raw_text;
 

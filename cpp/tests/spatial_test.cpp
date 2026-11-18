@@ -138,8 +138,7 @@ TEST(SpatialIndex, AgreesAcrossManySeedsAndRadiusQueries) {
             expect_same(reference, index.nearest(query, 5, SpatialMethod::RTree));
             expect_same(reference, index.nearest(query, 5, SpatialMethod::Geohash));
             const auto radius_reference = index.within_radius(query, 100.0, SpatialMethod::Linear);
-            expect_same(radius_reference,
-                        index.within_radius(query, 100.0, SpatialMethod::RTree));
+            expect_same(radius_reference, index.within_radius(query, 100.0, SpatialMethod::RTree));
             expect_same(radius_reference,
                         index.within_radius(query, 100.0, SpatialMethod::Geohash));
         }

@@ -63,8 +63,7 @@ SpatialBenchmark run_spatial_benchmark(std::size_t points, std::size_t queries, 
 
     const auto build_start = Clock::now();
     SpatialIndex index(std::move(dataset));
-    report.build_ms =
-        std::chrono::duration<double, std::milli>(Clock::now() - build_start).count();
+    report.build_ms = std::chrono::duration<double, std::milli>(Clock::now() - build_start).count();
 
     // Warm up each code path so page-cache and branch-predictor effects do not
     // dominate the smallest measurements.

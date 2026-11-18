@@ -345,3 +345,19 @@ The negative gate check re-ran the truncated-airport cycle and asserted exit
 code 2 plus the expected `record-count regression in airports` message. The
 Ubuntu builder image itself built in a container from scratch, ran 59/59 C++
 tests, published both cycles, and packaged the service.
+
+## Final verification (Step 7 polish)
+
+- `clang-format --dry-run --Werror` over every C++ source/header: exit 0.
+- Clean rebuild with `-Wall -Wextra -Werror` after formatting: success.
+- Final `make test`: **59/59 C++**, **22/22 pytest**, **16/16 MockMvc**, exit 0,
+  **7.32 s** wall clock on the warm tree (final run; the earlier clean tree run
+  was 13.40 s).
+- GitHub Actions workflow: `actionlint .github/workflows/ci.yml` exit 0.
+- Docker runtime image built from Ubuntu 24.04; container health
+  `{"status":"UP"}` and `/api/v1/releases/2026-CYCLE-12` returned the release
+  meta. Spring reported startup in 1.955 s.
+- `docker compose up -d --build` exit 0, `aerodataforge-api-1` reached healthy
+  state, served the release API on port 8080, and `docker compose down`
+  completed cleanly.
+- Runtime image size: 515 MB (JRE + baked releases + service jar).

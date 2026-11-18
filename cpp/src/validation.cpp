@@ -32,17 +32,17 @@ bool ValidationResult::has_errors() const {
 
 std::vector<const RangeRule*> Validator::range_rules() {
     return {
-        &rules::kLatitude,       &rules::kLongitude,      &rules::kElevation,
-        &rules::kWindDirection,  &rules::kWindSpeed,      &rules::kGustSpeed,
-        &rules::kVisibility,     &rules::kAltimeter,      &rules::kTemperature,
-        &rules::kDewpoint,       &rules::kCeiling,        &rules::kCtaf,
-        &rules::kRunwayCount,    &rules::kMagneticVariation,
+        &rules::kLatitude,      &rules::kLongitude,         &rules::kElevation,
+        &rules::kWindDirection, &rules::kWindSpeed,         &rules::kGustSpeed,
+        &rules::kVisibility,    &rules::kAltimeter,         &rules::kTemperature,
+        &rules::kDewpoint,      &rules::kCeiling,           &rules::kCtaf,
+        &rules::kRunwayCount,   &rules::kMagneticVariation,
     };
 }
 
 std::vector<const PatternRule*> Validator::pattern_rules() {
     return {
-        &rules::kAirportFaaId, &rules::kIcaoId,          &rules::kStation,
+        &rules::kAirportFaaId, &rules::kIcaoId,           &rules::kStation,
         &rules::kNavaidIdent,  &rules::kAirwayDesignator,
     };
 }

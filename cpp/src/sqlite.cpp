@@ -44,7 +44,8 @@ void Sqlite::set_pragmas() {
     exec("PRAGMA foreign_keys=ON;");
 }
 
-Statement::Statement(const Sqlite& database, const std::string& sql) : database_(database.handle()) {
+Statement::Statement(const Sqlite& database, const std::string& sql)
+    : database_(database.handle()) {
     const int code = sqlite3_prepare_v2(database_, sql.c_str(), -1, &statement_, nullptr);
     if (code != SQLITE_OK) {
         throw_sqlite(database_, "cannot prepare statement", code);
