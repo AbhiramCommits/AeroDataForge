@@ -8,8 +8,12 @@
 #include <string>
 #include <vector>
 
+#include "aerodata/airspace.hpp"
+#include "aerodata/bench.hpp"
+#include "aerodata/geo.hpp"
 #include "aerodata/json_io.hpp"
 #include "aerodata/nasr_parser.hpp"
+#include "aerodata/spatial_index.hpp"
 #include "aerodata/version.hpp"
 #include "aerodata/wx_decoder.hpp"
 
@@ -40,6 +44,16 @@ void print_parse_nasr_help(std::ostream& out) {
         << "  --type apt|nav|awy   Record type (default: auto-detect from content)\n"
         << "  --out <file>         Write JSON to a file instead of stdout\n"
         << "  --quarantine <file>  Quarantine JSONL path (default: out/quarantine.jsonl)\n";
+}
+
+void print_query_help(std::ostream& out) {
+    out << "Usage: aerodata query <nearest|radius|airspace|bench> [options]\n\n"
+        << "  nearest   --lat <deg> --lon <deg> --k <n> [--method rtree|geohash|linear]\n"
+        << "            [--apt <nasr_apt.txt>]\n"
+        << "  radius    --lat <deg> --lon <deg> --radius <nm> [--method ...] [--apt ...]\n"
+        << "  airspace  --lat <deg> --lon <deg> [--airspaces <airspaces.geojson>]\n"
+        << "  bench     [--points 25000] [--queries 10000] [--k 5] [--seed 20261117]\n"
+        << "            [--json <file>]\n";
 }
 
 void print_parse_wx_help(std::ostream& out) {
@@ -346,6 +360,231 @@ int run_parse_wx(const std::vector<std::string>& argv) {
     return 0;
 }
 
+
+std::optional<double> parse_double_option(const Arguments& arguments, const std::string& name,
+                                          std::string& error) {
+    const auto text = option(arguments, name);
+    if (!text) {
+        error = "missing --" + name;
+        return std::nullopt;
+    }
+    try {
+        std::size_t consumed = 0;
+        const double value = std::stod(*text, &consumed);
+        if (consumed != text->size()) {
+            error = "--" + name + " is not a number: '" + *text + "'";
+            return std::nullopt;
+        }
+        return value;
+    } catch (const std::exception&) {
+        error = "--" + name + " is not a number: '" + *text + "'";
+        return std::nullopt;
+    }
+}
+
+std::size_t parse_size_option(const Arguments& arguments, const std::string& name,
+                              std::size_t fallback, std::string& error) {
+    const auto text = option(arguments, name);
+    if (!text) {
+        return fallback;
+    }
+    try {
+        std::size_t consumed = 0;
+        const long long value = std::stoll(*text, &consumed);
+        if (consumed != text->size() || value < 0) {
+            error = "--" + name + " must be a non-negative integer";
+            return fallback;
+        }
+        return static_cast<std::size_t>(value);
+    } catch (const std::exception&) {
+        error = "--" + name + " must be a non-negative integer";
+        return fallback;
+    }
+}
+
+struct AirportCatalog {
+    std::vector<aerodata::Airport> airports;
+    aerodata::SpatialIndex index;
+};
+
+AirportCatalog load_airport_catalog(const std::string& path) {
+    const aerodata::Validator validator;
+    auto batch = aerodata::parse_airport_file(path, validator);
+    if (batch.records.empty()) {
+        throw std::runtime_error("no valid airports loaded from " + path);
+    }
+    std::vector<aerodata::SpatialPoint> points;
+    points.reserve(batch.records.size());
+    for (std::size_t i = 0; i < batch.records.size(); ++i) {
+        points.push_back(aerodata::SpatialPoint{static_cast<int>(i) + 1,
+                                                batch.records[i].position});
+    }
+    return AirportCatalog{std::move(batch.records), aerodata::SpatialIndex(std::move(points))};
+}
+
+nlohmann::json nearby_json(const aerodata::NearbyResult& result,
+                           const aerodata::Airport& airport) {
+    return {{"faa_id", airport.faa_id},
+            {"icao_id", airport.icao_id ? nlohmann::json(*airport.icao_id) : nlohmann::json(nullptr)},
+            {"name", airport.name},
+            {"lat", result.position.lat},
+            {"lon", result.position.lon},
+            {"distance_nm", result.distance_nm},
+            {"bearing_deg", result.bearing_deg}};
+}
+
+int run_query(const std::vector<std::string>& argv) {
+    std::string error;
+    const auto parsed = parse_arguments(argv, error);
+    if (!parsed) {
+        std::cerr << "aerodata query: " << error << "\n";
+        return 2;
+    }
+    const Arguments& arguments = *parsed;
+    if (has_flag(arguments, "help") || arguments.positional.empty()) {
+        print_query_help(arguments.positional.empty() ? std::cerr : std::cout);
+        return arguments.positional.empty() ? 2 : 0;
+    }
+    const std::string subcommand = arguments.positional.front();
+    if (subcommand == "bench") {
+        std::size_t points = parse_size_option(arguments, "points", 25000, error);
+        std::size_t queries = parse_size_option(arguments, "queries", 10000, error);
+        std::size_t k = parse_size_option(arguments, "k", 5, error);
+        std::size_t seed = parse_size_option(arguments, "seed", 20261117, error);
+        if (!error.empty()) {
+            std::cerr << "aerodata query bench: " << error << "\n";
+            return 2;
+        }
+        if (points == 0 || queries == 0 || k == 0) {
+            std::cerr << "aerodata query bench: points, queries and k must be positive\n";
+            return 2;
+        }
+        const auto report = aerodata::run_spatial_benchmark(points, queries, k,
+                                                            static_cast<unsigned int>(seed));
+        nlohmann::json document;
+        document["dataset"] = {{"source", "synthetic"},
+                               {"points", report.points},
+                               {"seed", report.seed}};
+        document["queries"] = report.queries;
+        document["k"] = report.k;
+        document["build_ms"] = report.build_ms;
+        document["methods"] = {
+            {"linear", {{"total_us", report.linear.total_us},
+                        {"us_per_query", report.linear.us_per_query},
+                        {"mismatches", report.linear.mismatches}}},
+            {"rtree", {{"total_us", report.rtree.total_us},
+                       {"us_per_query", report.rtree.us_per_query},
+                       {"mismatches", report.rtree.mismatches}}},
+            {"geohash", {{"total_us", report.geohash.total_us},
+                         {"us_per_query", report.geohash.us_per_query},
+                         {"mismatches", report.geohash.mismatches}}}};
+        document["speedup_vs_linear"] = {
+            {"rtree", report.rtree.us_per_query == 0.0
+                          ? 0.0
+                          : report.linear.us_per_query / report.rtree.us_per_query},
+            {"geohash", report.geohash.us_per_query == 0.0
+                            ? 0.0
+                            : report.linear.us_per_query / report.geohash.us_per_query}};
+        try {
+            if (const auto json_path = option(arguments, "json")) {
+                aerodata::write_json_file(*json_path, document);
+            } else {
+                std::cout << document.dump(2) << '\n';
+            }
+        } catch (const std::exception& exception) {
+            std::cerr << "aerodata query bench: " << exception.what() << "\n";
+            return 1;
+        }
+        std::cerr << "query-bench: points=" << report.points << " queries=" << report.queries
+                  << " k=" << report.k << " linear=" << report.linear.us_per_query
+                  << "us/q rtree=" << report.rtree.us_per_query
+                  << "us/q geohash=" << report.geohash.us_per_query
+                  << "us/q rtree_mismatches=" << report.rtree.mismatches
+                  << " geohash_mismatches=" << report.geohash.mismatches << "\n";
+        return report.rtree.mismatches == 0 && report.geohash.mismatches == 0 ? 0 : 1;
+    }
+
+    const double lat = parse_double_option(arguments, "lat", error).value_or(0.0);
+    if (!error.empty()) {
+        std::cerr << "aerodata query " << subcommand << ": " << error << "\n";
+        return 2;
+    }
+    const double lon = parse_double_option(arguments, "lon", error).value_or(0.0);
+    if (!error.empty()) {
+        std::cerr << "aerodata query " << subcommand << ": " << error << "\n";
+        return 2;
+    }
+    const aerodata::LatLon query{lat, lon};
+
+    if (subcommand == "airspace") {
+        const std::string path =
+            option(arguments, "airspaces").value_or("data/fixtures/airspaces.geojson");
+        try {
+            const auto airspaces = aerodata::load_airspaces(path);
+            const auto matches = aerodata::airspaces_containing(airspaces, query);
+            nlohmann::json features = nlohmann::json::array();
+            for (const auto& airspace : matches) {
+                features.push_back({{"id", airspace.id},
+                                    {"name", airspace.name},
+                                    {"class", airspace.airspace_class},
+                                    {"floor_ft", airspace.floor_ft},
+                                    {"ceiling_ft", airspace.ceiling_ft}});
+            }
+            std::cout << nlohmann::json({{"query", aerodata::to_json(query)},
+                                          {"airspaces", features}})
+                             .dump(2)
+                      << '\n';
+        } catch (const std::exception& exception) {
+            std::cerr << "aerodata query airspace: " << exception.what() << "\n";
+            return 1;
+        }
+        return 0;
+    }
+
+    if (subcommand != "nearest" && subcommand != "radius") {
+        std::cerr << "aerodata query: unknown subcommand '" << subcommand << "'\n";
+        print_query_help(std::cerr);
+        return 2;
+    }
+    std::string method_text = option(arguments, "method").value_or("rtree");
+    if (method_text != "rtree" && method_text != "geohash" && method_text != "linear") {
+        std::cerr << "aerodata query: --method must be rtree, geohash or linear\n";
+        return 2;
+    }
+    const aerodata::SpatialMethod method = aerodata::spatial_method_from_string(method_text);
+    const std::string apt_path = option(arguments, "apt").value_or("data/fixtures/nasr_apt.txt");
+    AirportCatalog catalog = load_airport_catalog(apt_path);
+
+    nlohmann::json results = nlohmann::json::array();
+    if (subcommand == "nearest") {
+        const std::size_t k = parse_size_option(arguments, "k", 5, error);
+        if (!error.empty() || k == 0) {
+            std::cerr << "aerodata query nearest: " << (error.empty() ? "--k must be positive" : error)
+                      << "\n";
+            return 2;
+        }
+        for (const auto& result : catalog.index.nearest(query, k, method)) {
+            results.push_back(nearby_json(result, catalog.airports[result.id - 1]));
+        }
+    } else {
+        const double radius = parse_double_option(arguments, "radius", error).value_or(-1.0);
+        if (!error.empty() || radius < 0.0) {
+            std::cerr << "aerodata query radius: "
+                      << (error.empty() ? "--radius must be non-negative" : error) << "\n";
+            return 2;
+        }
+        for (const auto& result : catalog.index.within_radius(query, radius, method)) {
+            results.push_back(nearby_json(result, catalog.airports[result.id - 1]));
+        }
+    }
+    std::cout << nlohmann::json({{"query", aerodata::to_json(query)},
+                                  {"method", method_text},
+                                  {"results", results}})
+                     .dump(2)
+              << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -369,7 +608,10 @@ int main(int argc, char** argv) {
     if (command == "parse-wx") {
         return run_parse_wx(rest);
     }
-    if (command == "publish" || command == "query") {
+    if (command == "query") {
+        return run_query(rest);
+    }
+    if (command == "publish") {
         std::cerr << "aerodata: command '" << command << "' is not wired up yet\n";
         return 3;
     }

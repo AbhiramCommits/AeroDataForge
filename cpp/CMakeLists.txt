@@ -29,6 +29,11 @@ add_library(aerodata_core STATIC
     src/nasr_parser.cpp
     src/wx_decoder.cpp
     src/json_io.cpp
+    src/geo.cpp
+    src/airspace.cpp
+    src/sqlite.cpp
+    src/spatial_index.cpp
+    src/bench.cpp
 )
 target_include_directories(aerodata_core PUBLIC include)
 target_include_directories(aerodata_core PUBLIC third_party)
@@ -57,6 +62,8 @@ if(AERODATA_BUILD_TESTS)
         tests/parser_test.cpp
         tests/wx_test.cpp
         tests/validation_test.cpp
+        tests/geo_test.cpp
+        tests/spatial_test.cpp
     )
     target_link_libraries(aerodata_tests PRIVATE aerodata_core GTest::gtest_main Threads::Threads)
     target_compile_options(aerodata_tests PRIVATE -Wall -Wextra -Werror)

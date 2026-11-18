@@ -96,3 +96,65 @@ Notable decoder checks: VRB wind, G-gusts, `1 1/2SM` fractional visibility,
 `1/2SM`, CAVOK, `M05` dewpoint, `VV002`, missing altimeter, RMK truncation,
 TAF FM/TEMPO/BECMG splitting, and all declared range rules at their exact
 boundary and 0.001 outside it.
+## Step 3 — geodesy, spatial indexes, benchmark
+
+Geodesy is validated in GoogleTest against independently computed great-circle
+values (Python haversine, same mean Earth radius 3440.065 NM) for these fixture
+airport pairs:
+
+| Pair | Haversine (NM) | Initial bearing (° true) |
+|---|---:|---:|
+| MSP → JFK | 891.597 | 99.764 |
+| JFK → LAX | 2145.901 | 65.871 |
+| SFO → SEA | 590.213 | 0.262 |
+| DEN → MIA | 1483.931 | 117.273 |
+| MSP → ORD | 289.971 | 125.106 |
+
+The C++ values match to within 0.05 NM / 0.05° in the test assertions. The
+geohash encoder reproduces the canonical `u4pruydqqvj` for
+(57.64911, 10.40744) at precision 11. Polygon containment is tested with a
+square and with an antimeridian-crossing box (179.5 → -179.5): points at
+±179.9 are inside, ±178.0 are outside.
+
+### Query output
+
+```
+$ ./build/aerodata query nearest --lat 44.86 --lon -93.22 --k 5
+MSP  distance_nm=1.3965535400190545  bearing_deg=358.3029045429086
+ORD  distance_nm=289.13652354736683  bearing_deg=124.88556199737201
+MDW  distance_nm=301.70733107687096  bearing_deg=125.7963000484558
+STL  distance_nm=388.60943154084873  bearing_deg=159.80526081012067
+DTW  distance_nm=457.5489978378989   bearing_deg=106.8611402295088
+
+$ ./build/aerodata query radius --lat 44.86 --lon -93.22 --radius 50
+1 result: MSP at 1.3966 NM
+
+$ ./build/aerodata query airspace --lat 44.9 --lon -93.2
+MSP-C "Minneapolis Class C (sample)" class C, 0–4000 ft
+
+$ ./build/aerodata query airspace --lat 0 --lon -179.9
+DATELINE-TEST "Antimeridian test box (sample)" class T, 0–2000 ft
+```
+
+### Spatial index benchmark (measured)
+
+Command:
+
+```
+./build/aerodata query bench --points 25000 --queries 10000 --k 5 --seed 20261117 \
+  --json out/benchmark.json
+```
+
+Deterministic synthetic corpus over the continental US (lat 24–49.5, lon
+-125–-66.5), 25,000 indexed points, 10,000 random nearest-5 queries. R-tree
+build time 84.916 ms. All results are compared against the linear scan;
+both accelerated paths returned identical ids and distances for all 10,000
+queries (`mismatches=0`).
+
+| Method | Total time (µs) | µs/query | Speedup vs linear |
+|---|---:|---:|---:|
+| Linear scan | 30,912,664.208 | 3091.2664 | 1.00× |
+| SQLite R-tree | 140,485.250 | 14.0485 | **220.04×** |
+| Geohash buckets | 80,402.542 | 8.0403 | **384.47×** |
+
+C++ test suite: **54 tests run, 54 passed, 0 failed** (1.0 s).
