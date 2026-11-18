@@ -1,0 +1,53 @@
+name: aerodataforge
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+    image: aerodataforge/api:local
+    ports:
+      - "8080:8080"
+    environment:
+      AERODATA_RELEASES_DIR: /app/out/releases
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  # One-shot cycle driver. `docker compose --profile pipeline up cycle` rebuilds
+  # the two fixture releases from source inside Linux and leaves them in ./out.
+  cycle:
+    profiles: ["pipeline"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: builder
+    image: aerodataforge/builder:local
+    command:
+      - bash
+      - -lc
+      - |
+        python3 pipeline/publish_cycle.py \
+          --aerodata /src/build/aerodata \
+          --apt data/fixtures/nasr_apt.txt \
+          --nav data/fixtures/nasr_nav.txt \
+          --awy data/fixtures/nasr_awy.txt \
+          --metar data/fixtures/metar_cycle1.txt \
+          --taf data/fixtures/taf_cycle1.txt \
+          --cycle-id 2026-CYCLE-11 --effective-date 2026-10-29 \
+        && python3 pipeline/publish_cycle.py \
+          --aerodata /src/build/aerodata \
+          --apt data/fixtures/nasr_apt.txt \
+          --nav data/fixtures/nasr_nav.txt \
+          --awy data/fixtures/nasr_awy.txt \
+          --metar data/fixtures/metar_cycle2.txt \
+          --taf data/fixtures/taf_cycle2.txt \
+          --cycle-id 2026-CYCLE-12 --effective-date 2026-11-26 \
+          --allow-removals
+    volumes:
+      - ./out:/src/out
