@@ -234,3 +234,54 @@ GATE FAILURE: 30 previously-present primary key(s) would be removed (airports: A
 
 The failed release directory and truncated input were then removed; the two
 accepted release DBs remain.
+## Step 5 — Spring Boot release API
+
+Java 17 source/target (built locally on OpenJDK 21.0.9; the Docker runtime uses
+a JDK 17 JRE). Maven wrapper 3.9.9 committed. The service reads the published
+release databases through `org.xerial:sqlite-jdbc`.
+
+MockMvc integration suite (`@SpringBootTest` + `@AutoConfigureMockMvc`) against
+the committed fixture releases:
+
+```
+Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.720 s
+BUILD SUCCESS
+```
+
+Coverage includes: release list/detail, unknown release 404, airport lookup by
+FAA and ICAO ident, unknown airport 404, nearest-k ordering and distances,
+`cycle` parameter selection, invalid `k`/latitude validation failures, navaid
+bbox queries, malformed/inverted bbox, decoded METAR with flight category,
+TAF period splitting, stored diff retrieval, default diff range, unknown/invalid
+cycle handling, and actuator health.
+
+Every endpoint was also exercised against the running jar with `curl`
+(`java -jar service/target/aerodata-service-0.1.0.jar`, releases directory
+`out/releases`):
+
+```
+GET /actuator/health                                  200 {"status":"UP"}
+GET /api/v1/releases                                  200 (2 cycles, latest 2026-CYCLE-12)
+GET /api/v1/releases/2026-CYCLE-12                    200 counts {airports:40, metars:56, quarantine:3}
+GET /api/v1/airports/KMSP                             200 MSP / 841 ft / CTAF 118.7
+GET /api/v1/airports/nearest?lat=44.86&lon=-93.22&k=3 200 MSP 1.3966 NM, ORD 289.1365 NM, MDW 301.7073 NM
+GET /api/v1/navaids?bbox=-94,44,-92,46                200 FCM, GEP, MSP
+GET /api/v1/wx/metar/KMSP                             200 32015G22KT, VFR, 2026-11-26T18:53Z
+GET /api/v1/wx/taf/KJFK                               200 3 periods (BASE, FM, FM)
+GET /api/v1/diff?from=2026-CYCLE-11&to=2026-CYCLE-12  200 totals modified=64
+GET /v3/api-docs                                      200
+```
+
+Latency driver: `python3 pipeline/latency_bench.py --requests 1200 --warmup 100`
+against the running service, 1,200 measured full HTTP round trips, k=5,
+deterministic query points around 12 busy US airports:
+
+| Metric | Measured |
+|---|---:|
+| p50 | **1.6720 ms** |
+| p95 | **2.5772 ms** |
+| p99 | 3.5802 ms |
+| mean | 1.8114 ms |
+| min | 1.1837 ms |
+| max | 8.1511 ms |
+| throughput (sequential client) | 552.05 req/s |

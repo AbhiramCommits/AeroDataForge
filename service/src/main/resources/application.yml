@@ -1,0 +1,31 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: aerodata-service
+  jackson:
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+aerodata:
+  releases-dir: ${AERODATA_RELEASES_DIR:../out/releases}
+
+logging:
+  level:
+    com.aerodataforge: INFO
+    org.springframework.jdbc: WARN
