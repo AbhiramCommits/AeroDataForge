@@ -285,3 +285,63 @@ deterministic query points around 12 busy US airports:
 | min | 1.1837 ms |
 | max | 8.1511 ms |
 | throughput (sequential client) | 552.05 req/s |
+## Step 6 — full test suite, coverage, Jenkins, and GitHub Actions
+
+### Test suites (final)
+
+| Suite | Tests | Passed | Failed | Time |
+|---|---:|---:|---:|---:|
+| C++ GoogleTest | **59** | 59 | 0 | 2.90 s (ctest, Release) |
+| Python pytest | **22** | 22 | 0 | 0.36 s |
+| Java MockMvc | **16** | 16 | 0 | 2.24 s (Linux/JDK 17 container) |
+| **Total** | **97** | **97** | **0** | — |
+
+`make test` (C++ + pytest + Maven) completed successfully in **13.40 s** wall
+clock on the development host. The same 59 C++ tests and 16 service tests were
+also run inside the Ubuntu 24.04 builder image (GCC 13, JDK 17): both exited 0
+with zero failures.
+
+Coverage was produced with `make coverage`
+(`cmake -DAERODATA_COVERAGE=ON`, Apple clang 21, gcovr 8.6):
+
+```
+lines:     79.0%  (1866 / 2361)
+functions: 76.5%  (173 / 226)
+branches:  41.0%  (1785 / 4352)
+```
+
+Coverage includes the parser, decoder, validator, geodesy, spatial index,
+publisher, SQLite wrapper, and JSON/SHA-256 code; vendored third-party code is
+excluded.
+
+### CI pipelines
+
+- `Jenkinsfile`: declarative pipeline with stages Checkout → Build (C++) →
+  Unit Test (ctest) → Python Tests → Publish Cycle → Regression Gates →
+  Service Build & Test → Release Report; JUnit publishing, artifact archiving,
+  `triggers { cron('H 2 * * *') }`, and a `post { failure { ... } }` block.
+- `.github/workflows/ci.yml`: the same stages on `ubuntu-latest`, JDK 17,
+  artifact uploads, a nightly schedule, and the negative gate check that
+  requires the truncated-input cycle to exit 2.
+
+The GitHub workflow validates cleanly with `actionlint`
+(`ACTIONLINT_EXIT=0`). Per the build instruction not to push or add a remote,
+no GitHub-hosted run was triggered; the identical stage sequence was executed
+locally on a clean tree (build/, out/releases/, service/target/ removed,
+Maven dependency cache warm):
+
+| Stage | Wall clock |
+|---|---:|
+| Build (C++) | 29.81 s |
+| Unit Test (ctest) | 2.90 s |
+| Python Tests | 0.36 s |
+| Publish Cycle (11 + 12) | 0.37 s |
+| Regression Gates (incl. negative check) | 0.07 s |
+| Service Build & Test | 4.88 s |
+| Release Report | 0.00 s |
+| **Total** | **38.41 s** |
+
+The negative gate check re-ran the truncated-airport cycle and asserted exit
+code 2 plus the expected `record-count regression in airports` message. The
+Ubuntu builder image itself built in a container from scratch, ran 59/59 C++
+tests, published both cycles, and packaged the service.

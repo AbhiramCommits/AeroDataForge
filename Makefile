@@ -15,7 +15,7 @@ CYCLE_ID       ?=
 ALLOW_REMOVALS ?=
 CYCLE_ARGS      = $(if $(CYCLE_ID),--cycle-id $(CYCLE_ID),) $(if $(ALLOW_REMOVALS),--allow-removals,)
 
-.PHONY: all build test publish serve clean format coverage fixtures venv
+.PHONY: all build test test-cpp test-python test-service publish serve clean format coverage fixtures venv
 
 all: build
 
@@ -23,8 +23,16 @@ build:
 	$(CMAKE) -S cpp -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
 	$(CMAKE) --build $(BUILD_DIR) -j
 
-test: build
+test: test-cpp test-python test-service
+
+test-cpp: build
 	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure
+
+test-python:
+	$(PYTEST) pipeline/tests
+
+test-service:
+	cd service && ./mvnw -B test
 
 publish: build
 	$(PYTHON) pipeline/publish_cycle.py \
@@ -56,7 +64,8 @@ coverage:
 	$(CMAKE) -S cpp -B build-cov -DCMAKE_BUILD_TYPE=Debug -DAERODATA_COVERAGE=ON
 	$(CMAKE) --build build-cov -j
 	$(CTEST) --test-dir build-cov --output-on-failure
-	gcovr -r cpp --filter 'cpp/(include|src)/' --exclude 'cpp/third_party' \
+	mkdir -p out
+	gcovr build-cov -r . --filter 'cpp/(src|include)/' --exclude 'third_party' \
 		--xml out/coverage.xml --html out/coverage.html --print-summary
 
 .PHONY: build-cov

@@ -1,0 +1,127 @@
+name: AeroDataForge CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: aerodata-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cycle:
+    name: Build, Test, Publish, Gate, Report
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Build (C++)
+        run: |
+          cmake -S cpp -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+
+      - name: Unit Test (ctest)
+        run: |
+          mkdir -p build/test-results
+          ctest --test-dir build --output-on-failure \
+            --output-junit build/test-results/ctest.xml
+
+      - name: Python Tests
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r pipeline/requirements-dev.txt
+          .venv/bin/python -m pytest pipeline/tests -q \
+            --junitxml=build/test-results/pytest.xml
+
+      - name: Publish Cycle
+        run: |
+          rm -rf out/releases
+          python3 pipeline/publish_cycle.py \
+            --aerodata build/aerodata \
+            --apt data/fixtures/nasr_apt.txt \
+            --nav data/fixtures/nasr_nav.txt \
+            --awy data/fixtures/nasr_awy.txt \
+            --metar data/fixtures/metar_cycle1.txt \
+            --taf data/fixtures/taf_cycle1.txt \
+            --cycle-id 2026-CYCLE-11 --effective-date 2026-10-29
+          python3 pipeline/publish_cycle.py \
+            --aerodata build/aerodata \
+            --apt data/fixtures/nasr_apt.txt \
+            --nav data/fixtures/nasr_nav.txt \
+            --awy data/fixtures/nasr_awy.txt \
+            --metar data/fixtures/metar_cycle2.txt \
+            --taf data/fixtures/taf_cycle2.txt \
+            --cycle-id 2026-CYCLE-12 --effective-date 2026-11-26 \
+            --allow-removals
+
+      - name: Regression Gates
+        run: |
+          python3 - <<'PY'
+          import json
+          for cycle in ("2026-CYCLE-11", "2026-CYCLE-12"):
+              with open(f"out/releases/{cycle}/publish_status.json", encoding="utf-8") as handle:
+                  status = json.load(handle)
+              assert status["status"] == "passed", status
+              print(f"{cycle}: all gates passed")
+          PY
+          head -10 data/fixtures/nasr_apt.txt > build/truncated_apt.txt
+          set +e
+          python3 pipeline/publish_cycle.py \
+            --aerodata build/aerodata \
+            --apt build/truncated_apt.txt \
+            --nav data/fixtures/nasr_nav.txt \
+            --awy data/fixtures/nasr_awy.txt \
+            --metar data/fixtures/metar_cycle2.txt \
+            --taf data/fixtures/taf_cycle2.txt \
+            --cycle-id 2026-CYCLE-13 --effective-date 2026-12-24 \
+            > build/gate_failure.log 2>&1
+          code=$?
+          set -e
+          test "$code" -eq 2
+          grep -q "GATE FAILURE: record-count regression in airports" build/gate_failure.log
+          rm -rf out/releases/2026-CYCLE-13
+          echo "negative gate check passed with exit code $code"
+
+      - name: Service Build & Test
+        working-directory: service
+        run: ./mvnw -B test
+
+      - name: Release Report
+        run: |
+          test -f out/releases/2026-CYCLE-12/release_report.md
+          cat out/releases/2026-CYCLE-12/release_report.md
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerodata-releases
+          path: |
+            out/releases/**/aerodata.db
+            out/releases/**/release_report.md
+            out/releases/**/release_report.json
+            out/releases/**/publish_status.json
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            build/test-results/*.xml
+            service/target/surefire-reports/*.xml
+          if-no-files-found: warn

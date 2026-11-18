@@ -124,3 +124,24 @@ TEST(SpatialIndex, KBeyondDatasetReturnsEverything) {
 }
 
 }  // namespace
+
+TEST(SpatialIndex, AgreesAcrossManySeedsAndRadiusQueries) {
+    const auto catalog = airports();
+    auto index = make_index(catalog);
+    for (unsigned int seed = 1; seed <= 10; ++seed) {
+        std::mt19937 generator(seed);
+        std::uniform_real_distribution<double> latitude(24.0, 49.5);
+        std::uniform_real_distribution<double> longitude(-125.0, -66.5);
+        for (int trial = 0; trial < 50; ++trial) {
+            const LatLon query{latitude(generator), longitude(generator)};
+            const auto reference = index.nearest(query, 5, SpatialMethod::Linear);
+            expect_same(reference, index.nearest(query, 5, SpatialMethod::RTree));
+            expect_same(reference, index.nearest(query, 5, SpatialMethod::Geohash));
+            const auto radius_reference = index.within_radius(query, 100.0, SpatialMethod::Linear);
+            expect_same(radius_reference,
+                        index.within_radius(query, 100.0, SpatialMethod::RTree));
+            expect_same(radius_reference,
+                        index.within_radius(query, 100.0, SpatialMethod::Geohash));
+        }
+    }
+}
