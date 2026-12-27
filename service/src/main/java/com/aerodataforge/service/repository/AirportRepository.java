@@ -48,15 +48,18 @@ public class AirportRepository {
         List<Airport> candidates = List.of();
         for (int attempt = 0; attempt < 40; attempt++) {
             double dlat = radiusNm / NM_PER_DEGREE;
-            double cosLat = Math.max(0.01, Math.cos(Math.toRadians(lat)));
-            double dlon = radiusNm / (NM_PER_DEGREE * cosLat);
+            double dlon = longitudeHalfWidth(lat, radiusNm);
+            double west = lon - dlon;
+            double east = lon + dlon;
             String sql = "SELECT " + SELECT_COLUMNS + " FROM airports a "
                     + "JOIN airports_rtree r ON a.id = r.id "
                     + "WHERE r.max_lat >= ? AND r.min_lat <= ? "
-                    + "AND r.max_lon >= ? AND r.min_lon <= ?";
+                    // The shifted ranges cover a box that crosses the date line.
+                    + "AND ((r.max_lon >= ? AND r.min_lon <= ?) "
+                    + "OR r.max_lon >= ? OR r.min_lon <= ?)";
             candidates = jdbc.query(sql, mapper,
                     Math.max(-90.0, lat - dlat), Math.min(90.0, lat + dlat),
-                    Math.max(-180.0, lon - dlon), Math.min(180.0, lon + dlon));
+                    west, east, west + 360.0, east - 360.0);
             if (candidates.size() >= k) {
                 List<NearbyAirport> sorted = toNearby(candidates, lat, lon);
                 if (sorted.get(k - 1).distanceNm() <= radiusNm) {
@@ -67,6 +70,18 @@ public class AirportRepository {
         }
         List<NearbyAirport> sorted = toNearby(candidates, lat, lon);
         return sorted.size() > k ? sorted.subList(0, k) : sorted;
+    }
+
+    /**
+     * Half-width in degrees of longitude of the box holding every point within the
+     * radius. The widest part of the circle is poleward of the query, so dividing by
+     * the cosine of the query latitude gives a box that is too narrow in Alaska.
+     */
+    static double longitudeHalfWidth(double lat, double radiusNm) {
+        double angular = Math.toRadians(radiusNm / NM_PER_DEGREE);
+        double ratio = Math.sin(Math.min(angular, Math.PI / 2))
+                / Math.max(1e-12, Math.cos(Math.toRadians(lat)));
+        return angular >= Math.PI / 2 || ratio >= 1.0 ? 180.0 : Math.toDegrees(Math.asin(ratio));
     }
 
     private List<NearbyAirport> toNearby(List<Airport> airports, double lat, double lon) {

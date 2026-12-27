@@ -1,0 +1,27 @@
+Publishing 2026-CYCLE-13 (effective 2026-12-24)
++ build/aerodata publish --cycle-id 2026-CYCLE-13 --effective-date 2026-12-24 --apt data/live/APT.txt --nav data/live/NAV.txt --awy data/live/AWY.txt --metar data/live/metar.txt --taf data/live/taf.txt --out out/real/2026-CYCLE-13/aerodata.db --fix data/live/FIX.txt
+{
+  "airway_points_without_position": 169,
+  "counts": {
+    "airports": 19453,
+    "airway_points": 16935,
+    "airways": 1229,
+    "fixes": 70170,
+    "metars": 5230,
+    "navaids": 2642,
+    "quarantine": 23,
+    "tafs": 2871
+  },
+  "cycle_id": "2026-CYCLE-13",
+  "generated_at": "2026-12-27T13:29:40Z",
+  "output": "out/real/2026-CYCLE-13/aerodata.db",
+  "parse_ms": 377.938375,
+  "quarantine_rate": 0.00022633785352988643,
+  "records_attempted": 101618,
+  "write_ms": 2619.00825
+}
+publish: cycle=2026-CYCLE-13 airports=19453 navaids=2642 airways=1229 metars=5230 tafs=2871 quarantine=23 attempted=101618 db=out/real/2026-CYCLE-13/aerodata.db
+Release 2026-CYCLE-13 passed all gates
+  counts: {"airports": 19453, "airways": 1229, "fixes": 70170, "metars": 5230, "navaids": 2642, "quarantine": 23, "tafs": 2871}
+  quarantine rate: 0.0226% (ceiling 5.00%)
+  database: out/real/2026-CYCLE-13/aerodata.db

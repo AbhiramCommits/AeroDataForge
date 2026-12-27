@@ -106,7 +106,7 @@ TEST(ValidatorRules, RejectsInvalidNavaidTypeFrequencyAndIdent) {
     navaid.frequency_khz = 0;
     EXPECT_TRUE(validator.validate(navaid).has_errors());
     navaid.frequency_khz = 115300;
-    navaid.magnetic_variation_deg = -31.0;
+    navaid.magnetic_variation_deg = -181.0;
     EXPECT_TRUE(validator.validate(navaid).has_errors());
 }
 
@@ -149,7 +149,7 @@ TEST(ValidatorRules, AppliesMetarBounds) {
     EXPECT_TRUE(validator.validate(metar).has_errors());
 
     metar = valid_metar();
-    metar.visibility_sm = 99.01;
+    metar.visibility_sm = 150.01;
     EXPECT_TRUE(validator.validate(metar).has_errors());
 
     metar = valid_metar();

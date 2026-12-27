@@ -1,0 +1,132 @@
+{
+  "in_both": 5305,
+  "only_in_release": 0,
+  "only_in_reference": 0,
+  "fields": {
+    "temp_c": {
+      "agree": 5251,
+      "both_blank": 49,
+      "only_mine": 3,
+      "differ": 2
+    },
+    "dewpoint_c": {
+      "agree": 5244,
+      "both_blank": 60,
+      "differ": 1
+    },
+    "wind_kt": {
+      "agree": 5232,
+      "both_blank": 72,
+      "only_reference": 1
+    },
+    "gust_kt": {
+      "both_blank": 5091,
+      "agree": 214
+    },
+    "visibility_sm": {
+      "agree": 4931,
+      "only_mine": 11,
+      "both_blank": 361,
+      "differ": 1,
+      "only_reference": 1
+    },
+    "altimeter_inhg": {
+      "agree": 5030,
+      "both_blank": 269,
+      "differ": 5,
+      "only_reference": 1
+    },
+    "flight_category": {
+      "agree": 4932,
+      "only_mine": 11,
+      "both_blank": 361,
+      "only_reference": 1
+    }
+  },
+  "examples": {
+    "visibility_sm": [
+      [
+        "BGBW",
+        6.213090551181102,
+        null
+      ],
+      [
+        "BGSF",
+        6.213090551181102,
+        null
+      ],
+      [
+        "ENDR",
+        6.213090551181102,
+        null
+      ]
+    ],
+    "flight_category": [
+      [
+        "BGBW",
+        "VFR",
+        null
+      ],
+      [
+        "BGSF",
+        "VFR",
+        null
+      ],
+      [
+        "ENDR",
+        "VFR",
+        null
+      ]
+    ],
+    "temp_c": [
+      [
+        "ESNO",
+        1.0,
+        null
+      ],
+      [
+        "FMNN",
+        33.0,
+        null
+      ],
+      [
+        "KEVU",
+        -2.0,
+        -3.0
+      ]
+    ],
+    "dewpoint_c": [
+      [
+        "KEVU",
+        -2.0,
+        -3.0
+      ]
+    ],
+    "wind_kt": [
+      [
+        "MMGA",
+        null,
+        0.0
+      ]
+    ],
+    "altimeter_inhg": [
+      [
+        "MSSA",
+        30.15,
+        30.12
+      ],
+      [
+        "OICS",
+        30.15,
+        30.12
+      ],
+      [
+        "OIIP",
+        30.17,
+        30.15
+      ]
+    ]
+  },
+  "reports": 5305,
+  "also_in_first_snapshot": 89
+}

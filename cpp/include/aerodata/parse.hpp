@@ -16,6 +16,7 @@ struct ParseBatch {
     std::vector<QuarantinedRecord> quarantine;
     std::size_t lines_read = 0;
     std::size_t records_attempted = 0;
+    std::size_t points_without_position = 0;  // airway border crossings, not defects
 };
 
 struct RefDate {

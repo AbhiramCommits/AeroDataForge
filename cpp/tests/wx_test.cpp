@@ -201,6 +201,89 @@ TEST(TafDecoder, RejectsImpossibleValidityHour) {
     EXPECT_NE(defects.front().detail.find("hour 25"), std::string::npos);
 }
 
+// The reports below come from aviationweather.gov, 27 December 2026.
+const RefDate kLive{2026, 12, 27};
+
+aerodata::Taf decode_live_taf(const std::string& line) {
+    std::vector<aerodata::Defect> defects;
+    const auto taf = aerodata::decode_taf(line, kLive, defects);
+    EXPECT_TRUE(defects.empty()) << (defects.empty() ? "" : defects.front().detail);
+    EXPECT_TRUE(taf.has_value());
+    return taf.value_or(aerodata::Taf{});
+}
+
+TEST(MetarDecoder, TrailingSlashGroupDoesNotBlankTheTemperature) {
+    const auto metar =
+        decode_one("METAR ETNW 271220Z AUTO 25011KT 9999 // ////// 07/03 Q1016 ///", kLive);
+    EXPECT_DOUBLE_EQ(metar.temp_c.value(), 7.0);
+    EXPECT_DOUBLE_EQ(metar.dewpoint_c.value(), 3.0);
+}
+
+TEST(MetarDecoder, TrendForecastDoesNotOverwriteTheObservation) {
+    const auto metar = decode_one(
+        "METAR LTAC 271220Z 24008KT 9999 SCT030 07/03 Q1016 TEMPO 27020G35KT 1500 TSRA", kLive);
+    EXPECT_EQ(metar.wind_kt, 8);
+    EXPECT_FALSE(metar.gust_kt.has_value());
+    EXPECT_NEAR(metar.visibility_sm.value(), 6.21, 0.01);
+}
+
+TEST(MetarDecoder, ReadsAutomaticStationClouds) {
+    const auto metar = decode_one(
+        "METAR ENDR 271220Z AUTO 28031KT 9999NDV FEW026/// BKN063/// 05/00 Q0989", kLive);
+    ASSERT_EQ(metar.clouds.size(), 2u);
+    EXPECT_EQ(metar.clouds[1].base_ft, 6300);
+    EXPECT_NEAR(metar.visibility_sm.value(), 6.21, 0.01);
+}
+
+TEST(MetarDecoder, ReadsKilometreVisibility) {
+    const auto metar = decode_one("METAR NCAI 271200Z AUTO 12004KT 20KM NCD 26/22 Q1011", kLive);
+    EXPECT_NEAR(metar.visibility_sm.value(), 12.43, 0.01);
+}
+
+TEST(MetarDecoder, ConvertsGustsReportedInMetresPerSecond) {
+    const auto metar = decode_one("METAR UUEE 271230Z 21007G12MPS 9999 OVC010 01/M01 Q1010", kLive);
+    EXPECT_EQ(metar.wind_kt, 14);
+    EXPECT_EQ(metar.gust_kt, 23);
+}
+
+TEST(FlightCategory, IsUnknownWithoutAVisibility) {
+    const auto metar =
+        decode_one("METAR ENBN 271220Z AUTO 25017G27KT //// FEW021/// 05/02 Q0985", kLive);
+    EXPECT_FALSE(metar.visibility_sm.has_value());
+    EXPECT_EQ(metar.flight_category, aerodata::FlightCategory::UNKNOWN);
+}
+
+TEST(TafDecoder, KeepsProbabilityGroupsOutOfTheBaseForecast) {
+    const auto taf = decode_live_taf(
+        "TAF ESNG 271230Z 2713/2720 19003KT 9999 -SN BKN015 PROB40 2713/2714 2500 -SN BKN013");
+    ASSERT_EQ(taf.periods.size(), 2u);
+    EXPECT_NEAR(taf.periods[0].visibility_sm.value(), 6.21, 0.01);
+    EXPECT_EQ(taf.periods[0].clouds.size(), 1u);
+    EXPECT_EQ(taf.periods[1].type, aerodata::TafPeriodType::PROB);
+    EXPECT_NEAR(taf.periods[1].visibility_sm.value(), 1.55, 0.01);
+    EXPECT_EQ(taf.periods[1].to, "2026-12-27T14:00:00Z");
+}
+
+TEST(TafDecoder, ProbTempoIsOnePeriod) {
+    const auto taf = decode_live_taf(
+        "TAF EGAE 271217Z 2712/2721 24014KT 9999 SCT018 PROB30 TEMPO 2712/2713 4000 RA BKN006");
+    ASSERT_EQ(taf.periods.size(), 2u);
+    EXPECT_EQ(taf.periods[1].type, aerodata::TafPeriodType::PROB);
+}
+
+TEST(TafDecoder, ChangeStartingWithTheForecastLeavesABasePeriod) {
+    const auto taf = decode_live_taf(
+        "TAF EGPO 271210Z 2712/2721 24012KT 9999 SCT030 BECMG 2712/2714 27025G38KT");
+    EXPECT_EQ(taf.periods[0].from, "2026-12-27T12:00:00Z");
+    EXPECT_EQ(taf.periods[0].to, "2026-12-27T14:00:00Z");
+}
+
+TEST(TafDecoder, ReadsHour24AsTheNextMidnight) {
+    const auto taf = decode_live_taf(
+        "TAF ENGM 271100Z 2712/2812 33005KT 9999 SCT040 TEMPO 2724/2806 2000 -RASN BR");
+    EXPECT_EQ(taf.periods[1].from, "2026-12-28T00:00:00Z");
+}
+
 TEST(MetarFixtures, CycleOneParsesAllAndQuarantinesNothing) {
     const aerodata::Validator validator;
     const auto metars = aerodata::parse_metar_file(fixture("metar_cycle1.txt"), kCycle1, validator);

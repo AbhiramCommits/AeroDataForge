@@ -2,13 +2,28 @@
 
 This document is the contract for every source file and every published release.
 All fixed-width offsets below are **1-based inclusive** and match the declarative
-column tables in `cpp/src/nasr_parser.cpp`. Every record is ASCII and every line is
+column tables in `cpp/include/aerodata/nasr_parser.hpp`. Every record is ASCII and every line is
 terminated by `\n`. Columns not listed are not part of the format this pipeline
 consumes.
 
 The layouts are a NASR-style subset: the record types, identifiers, DMS coordinates,
 ownership codes, navaid classes, and airway designators follow FAA NASR conventions,
 while the field set is reduced to what the release API consumes.
+
+Sections 1 to 3 describe the small **fixture** layout. The parser recognises the real
+**FAA subscription** layout from the first record of a file and reads it with the
+columns in `cpp/include/aerodata/nasr_subscription.hpp`, which follow the FAA's own
+`Layout_Data` files:
+
+| File | Records read | Width | What is taken |
+|---|---|---:|---|
+| `APT.txt` | `APT`, `RWY` | 1531 | identifiers, type, name, ownership, position, elevation, CTAF, status, runway count (helipads excluded) |
+| `NAV.txt` | `NAV1` | 805 | identifier, type, name, city, position, magnetic variation, channel, frequency (kHz for beacons, MHz otherwise), status |
+| `FIX.txt` | `FIX1` | 466 | identifier, state, ICAO region, position, use |
+| `AWY.txt` | `AWY1`, `AWY2` | 315 | designator, region, ordered points with positions |
+
+Airport and navaid positions appear twice in a record, as degrees-minutes-seconds and as
+total seconds. The two must agree to 0.05 arc-seconds.
 
 ## 1. `nasr_apt.txt` — airport records
 
@@ -101,11 +116,15 @@ Written to `out/releases/<cycle_id>/aerodata.db` by `aerodata publish`.
 ```sql
 airports(id INTEGER PRIMARY KEY, faa_id TEXT NOT NULL, icao_id TEXT, name TEXT,
          lat REAL NOT NULL, lon REAL NOT NULL, elevation_ft INTEGER,
-         ownership TEXT, ctaf_mhz REAL, runway_count INTEGER)
+         ownership TEXT, ctaf_mhz REAL, runway_count INTEGER,
+         facility_type TEXT, status TEXT)
 navaids(id INTEGER PRIMARY KEY, ident TEXT NOT NULL, type TEXT NOT NULL,
         lat REAL NOT NULL, lon REAL NOT NULL, frequency_khz INTEGER,
-        magnetic_variation_deg REAL)
-airways(id INTEGER PRIMARY KEY, designator TEXT NOT NULL, fix_count INTEGER NOT NULL)
+        magnetic_variation_deg REAL, name TEXT, city TEXT, channel TEXT, status TEXT)
+fixes(id INTEGER PRIMARY KEY, ident TEXT NOT NULL, state TEXT, icao_region TEXT,
+      use TEXT, lat REAL NOT NULL, lon REAL NOT NULL)
+airways(id INTEGER PRIMARY KEY, designator TEXT NOT NULL, fix_count INTEGER NOT NULL,
+        region TEXT)
 airway_fixes(id INTEGER PRIMARY KEY, airway_id INTEGER NOT NULL, seq INTEGER NOT NULL,
              ident TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL)
 metars(id INTEGER PRIMARY KEY, station TEXT NOT NULL, observation_time TEXT NOT NULL,
@@ -130,9 +149,11 @@ keeps the release portable across SQLite versions and timezone settings.
 ```sql
 CREATE VIRTUAL TABLE airports_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
 CREATE VIRTUAL TABLE navaids_rtree  USING rtree(id, min_lat, max_lat, min_lon, max_lon);
+CREATE VIRTUAL TABLE fixes_rtree    USING rtree(id, min_lat, max_lat, min_lon, max_lon);
 ```
 
-Each spatial row is the degenerate bounding box of the point. The Spring service
+Each spatial row is the degenerate bounding box of the point. Closed airports and
+decommissioned navaids are left out. The Spring service
 uses `airports_rtree` for `/api/v1/airports/nearest` and `navaids_rtree` for
 `/api/v1/navaids?bbox=`.
 
@@ -154,8 +175,9 @@ uses `airports_rtree` for `/api/v1/airports/nearest` and `navaids_rtree` for
 | Table | Key |
 |---|---|
 | `airports` | `faa_id` |
-| `navaids` | `ident` |
-| `airways` | `designator` |
+| `navaids` | `ident`, plus `type` and `city` in a real cycle |
+| `airways` | `designator`, plus `region` for Alaska and Hawaii |
+| `fixes` | `ident` |
 | `metars` | `station` |
 | `tafs` | `station` |
 

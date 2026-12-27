@@ -13,6 +13,7 @@ namespace aerodata {
 nlohmann::json to_json(const LatLon& position);
 nlohmann::json to_json(const Airport& airport);
 nlohmann::json to_json(const Navaid& navaid);
+nlohmann::json to_json(const Waypoint& waypoint);
 nlohmann::json to_json(const Airway& airway);
 nlohmann::json to_json(const CloudLayer& layer);
 nlohmann::json to_json(const Metar& metar);

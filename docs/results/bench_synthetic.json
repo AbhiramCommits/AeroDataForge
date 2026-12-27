@@ -1,0 +1,31 @@
+{
+  "build_ms": 59.42175,
+  "dataset": {
+    "points": 25000,
+    "seed": 20261117,
+    "source": "synthetic"
+  },
+  "k": 5,
+  "methods": {
+    "geohash": {
+      "mismatches": 0,
+      "total_us": 72497.166,
+      "us_per_query": 7.2497166
+    },
+    "linear": {
+      "mismatches": 0,
+      "total_us": 28398009.625,
+      "us_per_query": 2839.8009625
+    },
+    "rtree": {
+      "mismatches": 0,
+      "total_us": 135243.958,
+      "us_per_query": 13.5243958
+    }
+  },
+  "queries": 10000,
+  "speedup_vs_linear": {
+    "geohash": 391.7119963696236,
+    "rtree": 209.97617967525025
+  }
+}

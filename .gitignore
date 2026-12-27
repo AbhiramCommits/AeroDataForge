@@ -34,3 +34,6 @@ __pycache__/
 
 # Local environment
 .env
+
+# Downloaded source data
+data/live/

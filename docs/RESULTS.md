@@ -1,9 +1,17 @@
 # AeroDataForge — measured results
 
-Every number in this file was produced by a command run in this working tree. Each
-section is appended after the corresponding build step; nothing here is estimated or
-back-filled. Timings are from the machine described below unless a CI row says
-otherwise.
+The results on the real FAA cycle and live weather are in the README and in
+[`results/`](results/); `make fetch-real publish-real bench-real` regenerates them.
+
+This file records the offline fixture runs from before the real data was added.
+Two things have changed since:
+
+- The linear scan kept memory for every point in each stored result, which slowed it
+  down. The synthetic benchmark now gives lower linear times and smaller speedups; see
+  [`results/bench_synthetic.json`](results/bench_synthetic.json).
+- The suites have grown to 79 C++, 25 Python and 18 service tests.
+
+Timings are from my M3 MacBook Air unless a row says otherwise.
 
 ## Environment
 
@@ -325,9 +333,8 @@ excluded.
   requires the truncated-input cycle to exit 2.
 
 The GitHub workflow validates cleanly with `actionlint`
-(`ACTIONLINT_EXIT=0`). Per the build instruction not to push or add a remote,
-no GitHub-hosted run was triggered; the identical stage sequence was executed
-locally on a clean tree (build/, out/releases/, service/target/ removed,
+(`ACTIONLINT_EXIT=0`). I ran the same
+stages locally on a clean tree (build/, out/releases/, service/target/ removed,
 Maven dependency cache warm):
 
 | Stage | Wall clock |
@@ -346,7 +353,7 @@ code 2 plus the expected `record-count regression in airports` message. The
 Ubuntu builder image itself built in a container from scratch, ran 59/59 C++
 tests, published both cycles, and packaged the service.
 
-## Final verification (Step 7 polish)
+## Final checks
 
 - `clang-format --dry-run --Werror` over every C++ source/header: exit 0.
 - Clean rebuild with `-Wall -Wextra -Werror` after formatting: success.

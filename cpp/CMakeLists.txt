@@ -27,6 +27,7 @@ add_library(aerodata_core STATIC
     src/types.cpp
     src/validation.cpp
     src/nasr_parser.cpp
+    src/nasr_subscription.cpp
     src/wx_decoder.cpp
     src/json_io.cpp
     src/geo.cpp
@@ -62,6 +63,7 @@ if(AERODATA_BUILD_TESTS)
     add_executable(aerodata_tests
         tests/smoke_test.cpp
         tests/parser_test.cpp
+        tests/subscription_test.cpp
         tests/wx_test.cpp
         tests/validation_test.cpp
         tests/geo_test.cpp

@@ -123,6 +123,54 @@ TEST(SpatialIndex, KBeyondDatasetReturnsEverything) {
     }
 }
 
+// The original search box was too narrow near the pole and was clipped at the date
+// line. Points over Alaska and the Aleutians expose both; the lower 48 does not.
+TEST(SpatialIndex, AllMethodsAgreeInAlaskaAndAcrossTheDateLine) {
+    std::mt19937 generator(7);
+    std::uniform_real_distribution<double> latitude(50.0, 72.0);
+    std::uniform_real_distribution<double> longitude(-200.0, -130.0);
+    const auto random_position = [&] {
+        double lon = longitude(generator);
+        const double lat = latitude(generator);
+        return LatLon{lat, lon < -180.0 ? lon + 360.0 : lon};
+    };
+    std::vector<SpatialPoint> points;
+    for (int id = 1; id <= 3000; ++id) {
+        points.push_back(SpatialPoint{id, random_position()});
+    }
+    const SpatialIndex index(std::move(points));
+    for (int query = 0; query < 500; ++query) {
+        const LatLon position = random_position();
+        const auto nearest = index.nearest(position, 5, SpatialMethod::Linear);
+        expect_same(nearest, index.nearest(position, 5, SpatialMethod::RTree));
+        expect_same(nearest, index.nearest(position, 5, SpatialMethod::Geohash));
+        const auto within = index.within_radius(position, 200.0, SpatialMethod::Linear);
+        expect_same(within, index.within_radius(position, 200.0, SpatialMethod::RTree));
+        expect_same(within, index.within_radius(position, 200.0, SpatialMethod::Geohash));
+    }
+}
+
+// The FAA fix file has a point at exactly 90N.
+TEST(SpatialIndex, AllMethodsAgreeAroundTheNorthPole) {
+    std::mt19937 generator(11);
+    std::uniform_real_distribution<double> latitude(82.0, 90.0);
+    std::uniform_real_distribution<double> longitude(-180.0, 180.0);
+    std::vector<SpatialPoint> points{SpatialPoint{1, LatLon{90.0, 0.0}}};
+    for (int id = 2; id <= 300; ++id) {
+        points.push_back(SpatialPoint{id, LatLon{latitude(generator), longitude(generator)}});
+    }
+    const SpatialIndex index(std::move(points));
+    for (int query = 0; query < 300; ++query) {
+        const LatLon position{latitude(generator), longitude(generator)};
+        const auto nearest = index.nearest(position, 5, SpatialMethod::Linear);
+        expect_same(nearest, index.nearest(position, 5, SpatialMethod::RTree));
+        expect_same(nearest, index.nearest(position, 5, SpatialMethod::Geohash));
+        const auto within = index.within_radius(position, 150.0, SpatialMethod::Linear);
+        expect_same(within, index.within_radius(position, 150.0, SpatialMethod::RTree));
+        expect_same(within, index.within_radius(position, 150.0, SpatialMethod::Geohash));
+    }
+}
+
 }  // namespace
 
 TEST(SpatialIndex, AgreesAcrossManySeedsAndRadiusQueries) {

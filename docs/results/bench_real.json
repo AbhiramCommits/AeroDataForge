@@ -1,0 +1,36 @@
+{
+  "build_ms": 212.892667,
+  "dataset": {
+    "by_table": {
+      "airports": 19163,
+      "fixes": 70170,
+      "navaids": 1600
+    },
+    "points": 90933,
+    "seed": 20261117,
+    "source": "release"
+  },
+  "k": 5,
+  "methods": {
+    "geohash": {
+      "mismatches": 0,
+      "total_us": 286559.292,
+      "us_per_query": 28.655929200000003
+    },
+    "linear": {
+      "mismatches": 0,
+      "total_us": 89996338.5,
+      "us_per_query": 8999.63385
+    },
+    "rtree": {
+      "mismatches": 0,
+      "total_us": 145842.333,
+      "us_per_query": 14.584233300000001
+    }
+  },
+  "queries": 10000,
+  "speedup_vs_linear": {
+    "geohash": 314.0583502697934,
+    "rtree": 617.0796684937836
+  }
+}

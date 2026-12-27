@@ -7,6 +7,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "aerodata/nasr_subscription.hpp"
+
 namespace aerodata {
 namespace {
 
@@ -176,6 +178,9 @@ DmsResult parse_dms(std::string_view text) {
 }
 
 ParseBatch<Airport> parse_airport_file(const std::string& path, const Validator& validator) {
+    if (subscription::is_subscription_file(path)) {
+        return subscription::parse_airports(path, validator);
+    }
     ParseBatch<Airport> batch;
     const auto lines = read_lines(path);
     std::size_t line_number = 0;
@@ -255,6 +260,9 @@ ParseBatch<Airport> parse_airport_file(const std::string& path, const Validator&
 }
 
 ParseBatch<Navaid> parse_navaid_file(const std::string& path, const Validator& validator) {
+    if (subscription::is_subscription_file(path)) {
+        return subscription::parse_navaids(path, validator);
+    }
     ParseBatch<Navaid> batch;
     const auto lines = read_lines(path);
     std::size_t line_number = 0;
@@ -327,7 +335,17 @@ ParseBatch<Navaid> parse_navaid_file(const std::string& path, const Validator& v
     return batch;
 }
 
+ParseBatch<Waypoint> parse_waypoint_file(const std::string& path, const Validator& validator) {
+    if (!subscription::is_subscription_file(path)) {
+        throw std::runtime_error("not a NASR subscription FIX file: " + path);
+    }
+    return subscription::parse_waypoints(path, validator);
+}
+
 ParseBatch<Airway> parse_airway_file(const std::string& path, const Validator& validator) {
+    if (subscription::is_subscription_file(path)) {
+        return subscription::parse_airways(path, validator);
+    }
     ParseBatch<Airway> batch;
     const auto lines = read_lines(path);
     std::size_t index = 0;

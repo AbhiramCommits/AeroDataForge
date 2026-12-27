@@ -20,9 +20,23 @@ TABLE_KEYS = {
     "airports": "faa_id",
     "navaids": "ident",
     "airways": "designator",
+    "fixes": "ident",
     "metars": "station",
     "tafs": "station",
 }
+
+
+# Identifiers alone repeat in the real data: 208 navaids share one, and V1 exists in
+# both the contiguous US and Hawaii. These columns make the key unique when present.
+KEY_QUALIFIERS = {"navaids": ("type", "city"), "airways": ("region",)}
+
+
+def record_key(table: str, record: dict[str, Any]) -> str:
+    key = str(record[TABLE_KEYS[table]])
+    if table == "navaids" and not record.get("city"):
+        return key  # the fixture layout has no city, and its identifiers are unique
+    qualifiers = [str(record[name]) for name in KEY_QUALIFIERS.get(table, ()) if record.get(name)]
+    return "/".join([key, *qualifiers])
 
 
 @dataclass
@@ -53,7 +67,17 @@ def read_meta(conn: sqlite3.Connection) -> dict[str, str]:
     return {key: value for key, value in conn.execute("SELECT key, value FROM release_meta")}
 
 
-def read_rows(conn: sqlite3.Connection, table: str, key: str) -> dict[str, dict[str, Any]]:
+def read_keys(conn: sqlite3.Connection, table: str) -> set[str]:
+    present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if not present:
+        return set()  # releases made before the table existed
+    columns = [name for name in (TABLE_KEYS[table], *KEY_QUALIFIERS.get(table, ()))
+               if name in present]
+    return {record_key(table, dict(zip(columns, row)))
+            for row in conn.execute(f"SELECT {', '.join(columns)} FROM {table}")}
+
+
+def read_rows(conn: sqlite3.Connection, table: str) -> dict[str, dict[str, Any]]:
     columns = [
         row[1]
         for row in conn.execute(f"PRAGMA table_info({table})")
@@ -61,32 +85,24 @@ def read_rows(conn: sqlite3.Connection, table: str, key: str) -> dict[str, dict[
     ]
     if not columns:
         return {}
-    if table == "airways" and "designator" in columns:
-        rows = _read_airways(conn, columns)
-    else:
-        selection = ", ".join(columns)
-        rows = {
-            str(row[columns.index(key)]): dict(zip(columns, row))
-            for row in conn.execute(f"SELECT {selection} FROM {table}")
-        }
-    return rows
+    if table == "airways":
+        return _read_airways(conn, columns)
+    records = [dict(zip(columns, row))
+               for row in conn.execute(f"SELECT {', '.join(columns)} FROM {table}")]
+    return {record_key(table, record): record for record in records}
 
 
 def _read_airways(conn: sqlite3.Connection, columns: list[str]) -> dict[str, dict[str, Any]]:
-    selection = ", ".join(f"a.{column}" for column in columns)
-    rows: dict[str, dict[str, Any]] = {}
-    for row in conn.execute(f"SELECT {selection} FROM airways a"):
-        record = dict(zip(columns, row))
-        rows[str(record["designator"])] = record
-    fixes: dict[str, list[str]] = {}
-    for designator, seq, ident, lat, lon in conn.execute(
-        "SELECT a.designator, f.seq, f.ident, f.lat, f.lon "
-        "FROM airway_fixes f JOIN airways a ON a.id = f.airway_id "
-        "ORDER BY a.designator, f.seq"
+    fixes: dict[int, list[str]] = {}
+    for airway_id, seq, ident, lat, lon in conn.execute(
+        "SELECT airway_id, seq, ident, lat, lon FROM airway_fixes ORDER BY airway_id, seq"
     ):
-        fixes.setdefault(designator, []).append(f"{seq}:{ident}@{lat:.5f},{lon:.5f}")
-    for designator, record in rows.items():
-        record["fixes"] = "|".join(fixes.get(designator, []))
+        fixes.setdefault(airway_id, []).append(f"{seq}:{ident}@{lat:.5f},{lon:.5f}")
+    rows: dict[str, dict[str, Any]] = {}
+    for airway_id, *row in conn.execute(f"SELECT id, {', '.join(columns)} FROM airways"):
+        record = dict(zip(columns, row))
+        record["fixes"] = "|".join(fixes.get(airway_id, []))
+        rows[record_key("airways", record)] = record
     return rows
 
 
@@ -123,9 +139,9 @@ def build_diff(from_db: str, to_db: str, from_cycle: str | None = None,
         old_meta = read_meta(old_conn)
         new_meta = read_meta(new_conn)
         tables: dict[str, Any] = {}
-        for table, key in TABLE_KEYS.items():
-            old_rows = read_rows(old_conn, table, key)
-            new_rows = read_rows(new_conn, table, key)
+        for table in TABLE_KEYS:
+            old_rows = read_rows(old_conn, table)
+            new_rows = read_rows(new_conn, table)
             tables[table] = diff_table(old_rows, new_rows).to_dict()
         totals = {
             "added": sum(table["counts"]["added"] for table in tables.values()),
