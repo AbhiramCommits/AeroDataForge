@@ -1,0 +1,240 @@
+{
+  "airports": {
+    "in_both": 19453,
+    "only_in_release": 0,
+    "only_in_reference": 1,
+    "fields": {
+      "lat": {
+        "agree": 19453
+      },
+      "lon": {
+        "agree": 19453
+      },
+      "elevation_ft": {
+        "agree": 19453
+      },
+      "icao_id": {
+        "both_blank": 16726,
+        "agree": 2727
+      },
+      "name": {
+        "agree": 19453
+      },
+      "status": {
+        "agree": 19453
+      }
+    },
+    "examples": {}
+  },
+  "navaids": {
+    "in_both": 1600,
+    "only_in_release": 0,
+    "only_in_reference": 0,
+    "fields": {
+      "lat": {
+        "agree": 1599,
+        "differ": 1
+      },
+      "lon": {
+        "agree": 1599,
+        "differ": 1
+      },
+      "frequency_khz": {
+        "agree": 1584,
+        "only_mine": 11,
+        "both_blank": 5
+      },
+      "status": {
+        "agree": 1600
+      }
+    },
+    "examples": {
+      "frequency_khz": [
+        [
+          "('AST', 'FAN MARKER', 'ASTORIA')",
+          75000,
+          null
+        ],
+        [
+          "('DEC', 'FAN MARKER', 'DECATUR')",
+          75000,
+          null
+        ],
+        [
+          "('EWR', 'FAN MARKER', 'NEWARK')",
+          75000,
+          null
+        ]
+      ],
+      "lat": [
+        [
+          "('CLT', 'DME', 'CHARLOTTE')",
+          35.19047333333333,
+          35.19028866
+        ]
+      ],
+      "lon": [
+        [
+          "('CLT', 'DME', 'CHARLOTTE')",
+          -80.95199333333333,
+          -80.95175344
+        ]
+      ]
+    }
+  },
+  "fixes": {
+    "in_both": 70170,
+    "only_in_release": 0,
+    "only_in_reference": 0,
+    "fields": {
+      "lat": {
+        "agree": 70170
+      },
+      "lon": {
+        "agree": 70170
+      }
+    },
+    "examples": {}
+  },
+  "airway_points": {
+    "in_both": 16935,
+    "only_in_release": 0,
+    "only_in_reference": 2362,
+    "fields": {},
+    "examples": {}
+  },
+  "metars": {
+    "in_both": 5230,
+    "only_in_release": 0,
+    "only_in_reference": 1,
+    "fields": {
+      "temp_c": {
+        "agree": 5176,
+        "both_blank": 47,
+        "only_mine": 3,
+        "differ": 4
+      },
+      "dewpoint_c": {
+        "agree": 5171,
+        "both_blank": 57,
+        "differ": 2
+      },
+      "wind_kt": {
+        "agree": 5156,
+        "both_blank": 73,
+        "only_reference": 1
+      },
+      "gust_kt": {
+        "both_blank": 4989,
+        "agree": 241
+      },
+      "visibility_sm": {
+        "agree": 4853,
+        "only_mine": 12,
+        "both_blank": 364,
+        "differ": 1
+      },
+      "altimeter_inhg": {
+        "agree": 4955,
+        "both_blank": 267,
+        "differ": 7,
+        "only_reference": 1
+      },
+      "flight_category": {
+        "agree": 4853,
+        "only_mine": 12,
+        "both_blank": 364,
+        "differ": 1
+      }
+    },
+    "examples": {
+      "visibility_sm": [
+        [
+          "BGBW",
+          6.213090551181102,
+          null
+        ],
+        [
+          "BGSF",
+          6.213090551181102,
+          null
+        ],
+        [
+          "ENDR",
+          6.213090551181102,
+          null
+        ]
+      ],
+      "flight_category": [
+        [
+          "BGBW",
+          "VFR",
+          null
+        ],
+        [
+          "BGSF",
+          "VFR",
+          null
+        ],
+        [
+          "ENDR",
+          "VFR",
+          null
+        ]
+      ],
+      "temp_c": [
+        [
+          "ESNO",
+          2.0,
+          null
+        ],
+        [
+          "FMNN",
+          33.0,
+          null
+        ],
+        [
+          "FNCT",
+          31.0,
+          null
+        ]
+      ],
+      "dewpoint_c": [
+        [
+          "KC62",
+          -2.0,
+          -2.6
+        ],
+        [
+          "LBIA",
+          5.0,
+          4.1
+        ]
+      ],
+      "wind_kt": [
+        [
+          "KC83",
+          null,
+          5.0
+        ]
+      ],
+      "altimeter_inhg": [
+        [
+          "MNMG",
+          29.88,
+          29.85
+        ],
+        [
+          "MTCH",
+          29.97,
+          29.94
+        ],
+        [
+          "OIIP",
+          30.18,
+          30.15
+        ]
+      ]
+    }
+  }
+}

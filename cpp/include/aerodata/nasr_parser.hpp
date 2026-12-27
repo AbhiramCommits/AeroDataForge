@@ -54,8 +54,11 @@ struct DmsResult {
 /** Parse a NASR DMS coordinate such as "45-04-26.2000N". */
 DmsResult parse_dms(std::string_view text);
 
+/** These accept both the fixture layout and the FAA subscription layout. */
 ParseBatch<Airport> parse_airport_file(const std::string& path, const Validator& validator);
 ParseBatch<Navaid> parse_navaid_file(const std::string& path, const Validator& validator);
+/** FIX records exist only in the FAA subscription layout. */
+ParseBatch<Waypoint> parse_waypoint_file(const std::string& path, const Validator& validator);
 ParseBatch<Airway> parse_airway_file(const std::string& path, const Validator& validator);
 
 /** Fetch a fixed-width field; returns empty when the line is too short. */

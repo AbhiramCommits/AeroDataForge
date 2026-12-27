@@ -35,6 +35,8 @@ nlohmann::json to_json(const Airport& airport) {
         {"ownership", airport.ownership},
         {"ctaf_mhz", optional_to_json(airport.ctaf_mhz)},
         {"runway_count", airport.runway_count},
+        {"facility_type", airport.facility_type},
+        {"status", airport.status},
         {"effective_date", airport.effective_date},
     };
 }
@@ -48,6 +50,19 @@ nlohmann::json to_json(const Navaid& navaid) {
         {"magnetic_variation_deg", optional_to_json(navaid.magnetic_variation_deg)},
         {"state", navaid.state},
         {"name", navaid.name},
+        {"city", navaid.city},
+        {"channel", navaid.channel},
+        {"status", navaid.status},
+    };
+}
+
+nlohmann::json to_json(const Waypoint& waypoint) {
+    return {
+        {"ident", waypoint.ident},
+        {"state", waypoint.state},
+        {"icao_region", waypoint.icao_region},
+        {"use", waypoint.use},
+        {"position", to_json(waypoint.position)},
     };
 }
 
@@ -58,6 +73,7 @@ nlohmann::json to_json(const Airway& airway) {
     }
     return {
         {"designator", airway.designator},
+        {"region", airway.region},
         {"type", to_string(airway.type)},
         {"effective_date", airway.effective_date},
         {"fixes", fixes},

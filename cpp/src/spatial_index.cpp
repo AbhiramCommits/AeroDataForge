@@ -43,6 +43,27 @@ double ring_step_nm(const LatLon& query, int next_ring, int precision) {
                     size.lon_degrees * kNauticalMilesPerDegree * cos_far);
 }
 
+/**
+ * Half-width in degrees of longitude of the box that holds every point within
+ * radius_nm. Meridians converge towards the pole, so the widest part of the circle
+ * is poleward of the query: r / cos(lat) is too narrow at high latitudes.
+ */
+double longitude_half_width(double latitude, double radius_nm) {
+    const double angular = radius_nm / kNauticalMilesPerDegree * kPi / 180.0;
+    const double ratio =
+        std::sin(std::min(angular, kPi / 2.0)) / std::max(1e-12, cos_degrees(latitude));
+    return angular >= kPi / 2.0 || ratio >= 1.0 ? 180.0 : std::asin(ratio) * 180.0 / kPi;
+}
+
+/**
+ * Geohash cells do not wrap over the poles, and they shrink to slivers beside them.
+ * The FAA publishes a fix at 90N, so searches that reach this far use the exact scan.
+ */
+bool reaches_pole(const LatLon& query, double radius_nm) {
+    constexpr double kGeohashLatitudeLimit = 87.0;
+    return std::fabs(query.lat) + radius_nm / kNauticalMilesPerDegree > kGeohashLatitudeLimit;
+}
+
 NearbyResult make_result(const SpatialPoint& point, const LatLon& query) {
     NearbyResult result;
     result.id = point.id;
@@ -61,7 +82,10 @@ void sort_and_trim(std::vector<NearbyResult>& results, std::size_t limit) {
                   return left.id < right.id;
               });
     if (results.size() > limit) {
+        // resize() alone keeps the full capacity, so every caller that stored a result
+        // also stored room for the whole catalog.
         results.resize(limit);
+        results.shrink_to_fit();
     }
 }
 
@@ -121,9 +145,35 @@ struct SpatialIndex::Impl {
         database.exec("COMMIT;");
     }
 
-    [[nodiscard]] std::vector<std::size_t> bbox_candidates(double lat_min, double lat_max,
-                                                           double lon_min, double lon_max) const {
+    /** Every point within radius_nm of the query, plus some that are farther. */
+    [[nodiscard]] std::vector<std::size_t> circle_candidates(const LatLon& query,
+                                                             double radius_nm) const {
+        const double dlat = radius_nm / kNauticalMilesPerDegree;
+        const double dlon = longitude_half_width(query.lat, radius_nm);
+        const double lat_min = std::max(-90.0, query.lat - dlat);
+        const double lat_max = std::min(90.0, query.lat + dlat);
+        const double west = query.lon - dlon;
+        const double east = query.lon + dlon;
         std::vector<std::size_t> candidates;
+        if (dlon >= 180.0) {
+            append_box(candidates, lat_min, lat_max, -180.0, 180.0);
+            return candidates;
+        }
+        append_box(candidates, lat_min, lat_max, std::max(-180.0, west), std::min(180.0, east));
+        // A box that crosses the date line continues on the other side of the map.
+        if (west < -180.0) {
+            append_box(candidates, lat_min, lat_max, west + 360.0, 180.0);
+        }
+        if (east > 180.0) {
+            append_box(candidates, lat_min, lat_max, -180.0, east - 360.0);
+        }
+        std::sort(candidates.begin(), candidates.end());
+        candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+        return candidates;
+    }
+
+    void append_box(std::vector<std::size_t>& candidates, double lat_min, double lat_max,
+                    double lon_min, double lon_max) const {
         Statement query(database,
                         "SELECT id FROM points_rtree WHERE max_lat >= ? AND min_lat <= ? "
                         "AND max_lon >= ? AND min_lon <= ?");
@@ -138,7 +188,6 @@ struct SpatialIndex::Impl {
                 candidates.push_back(found->second);
             }
         }
-        return candidates;
     }
 
     [[nodiscard]] std::vector<std::size_t> geohash_candidates(const LatLon& query,
@@ -209,12 +258,7 @@ struct SpatialIndex::Impl {
         double radius_nm = 5.0;
         std::vector<std::size_t> candidates;
         for (int iteration = 0; iteration < 40; ++iteration) {
-            const double dlat = radius_nm / kNauticalMilesPerDegree;
-            const double cos_lat = std::max(0.01, cos_degrees(query.lat));
-            const double dlon = radius_nm / (kNauticalMilesPerDegree * cos_lat);
-            candidates = bbox_candidates(
-                std::max(-90.0, query.lat - dlat), std::min(90.0, query.lat + dlat),
-                std::max(-180.0, query.lon - dlon), std::min(180.0, query.lon + dlon));
+            candidates = circle_candidates(query, radius_nm);
             if (candidates.size() >= k) {
                 std::vector<NearbyResult> results;
                 results.reserve(candidates.size());
@@ -241,6 +285,9 @@ struct SpatialIndex::Impl {
         if (k == 0 || points.empty()) {
             return {};
         }
+        if (reaches_pole(query, 0.0)) {
+            return nearest_linear(query, k);
+        }
         std::vector<std::size_t> candidates;
         std::vector<NearbyResult> best;
         // Expand in a 1,2,3,...,8,16,32,... sequence instead of one ring at a
@@ -259,18 +306,14 @@ struct SpatialIndex::Impl {
                 const double lower_bound =
                     ring_step_nm(query, ring + 1, kGeohashPrecision) * static_cast<double>(ring);
                 if (best.back().distance_nm < lower_bound) {
-                    return best;
+                    return reaches_pole(query, best.back().distance_nm) ? nearest_linear(query, k)
+                                                                        : best;
                 }
             }
             ring = ring < 8 ? ring + 1 : ring * 2;
         }
-        // Sparse datasets may never reach k candidates; return everything found.
-        best.clear();
-        for (const std::size_t index : candidates) {
-            best.push_back(make_result(points[index], query));
-        }
-        sort_and_trim(best, k);
-        return best;
+        // Sparse datasets may never prove k results from nearby cells.
+        return nearest_linear(query, k);
     }
 
     [[nodiscard]] std::vector<NearbyResult> radius_linear(const LatLon& query,
@@ -291,12 +334,7 @@ struct SpatialIndex::Impl {
         if (points.empty() || radius_nm < 0.0) {
             return {};
         }
-        const double dlat = radius_nm / kNauticalMilesPerDegree;
-        const double cos_lat = std::max(0.01, cos_degrees(query.lat));
-        const double dlon = radius_nm / (kNauticalMilesPerDegree * cos_lat);
-        const auto candidates =
-            bbox_candidates(std::max(-90.0, query.lat - dlat), std::min(90.0, query.lat + dlat),
-                            std::max(-180.0, query.lon - dlon), std::min(180.0, query.lon + dlon));
+        const auto candidates = circle_candidates(query, radius_nm);
         std::vector<NearbyResult> results;
         for (const std::size_t index : candidates) {
             const double distance = haversine_nm(query, points[index].position);
@@ -313,10 +351,15 @@ struct SpatialIndex::Impl {
         if (points.empty() || radius_nm < 0.0) {
             return {};
         }
-        // Every additional ring is at least one cell step farther away, so
-        // enough rings to cover the radius are guaranteed to contain all hits.
-        const double step = ring_step_nm(query, 1, kGeohashPrecision);
-        const int rings = static_cast<int>(std::ceil(radius_nm / step)) + 2;
+        if (reaches_pole(query, radius_nm)) {
+            return radius_linear(query, radius_nm);
+        }
+        // Enough rings to cover the box around the circle, measured from the edge of
+        // the query's own cell.
+        const CellSize size = cell_size(kGeohashPrecision);
+        const double rows = radius_nm / kNauticalMilesPerDegree / size.lat_degrees;
+        const double columns = longitude_half_width(query.lat, radius_nm) / size.lon_degrees;
+        const int rings = static_cast<int>(std::ceil(std::max(rows, columns))) + 1;
         const auto candidates = geohash_candidates(query, rings);
         std::vector<NearbyResult> results;
         for (const std::size_t index : candidates) {

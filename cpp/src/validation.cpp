@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <regex>
 #include <sstream>
 
@@ -42,8 +43,8 @@ std::vector<const RangeRule*> Validator::range_rules() {
 
 std::vector<const PatternRule*> Validator::pattern_rules() {
     return {
-        &rules::kAirportFaaId, &rules::kIcaoId,           &rules::kStation,
-        &rules::kNavaidIdent,  &rules::kAirwayDesignator,
+        &rules::kAirportFaaId, &rules::kIcaoId,        &rules::kStation,
+        &rules::kNavaidIdent,  &rules::kWaypointIdent, &rules::kAirwayDesignator,
     };
 }
 
@@ -77,8 +78,10 @@ void Validator::check_pattern(ValidationResult& result, const std::string& recor
         add_error(result, record_id, rule.field, rule.name, "required value is empty");
         return;
     }
-    const std::regex pattern(rule.pattern);
-    if (!std::regex_match(value, pattern)) {
+    // Compiling a regex per record dominated the run time on the full subscription.
+    static thread_local std::map<const char*, std::regex> compiled;
+    const auto pattern = compiled.try_emplace(rule.pattern, rule.pattern).first;
+    if (!std::regex_match(value, pattern->second)) {
         add_error(result, record_id, rule.field, rule.name,
                   "value '" + value + "' does not match " + rule.pattern);
     }
@@ -97,7 +100,8 @@ ValidationResult Validator::validate(const Airport& airport) const {
     check_range(result, airport.record_id(), rules::kLongitude, airport.position.lon);
     check_range(result, airport.record_id(), rules::kElevation, airport.elevation_ft);
     check_range(result, airport.record_id(), rules::kRunwayCount, airport.runway_count);
-    if (airport.ctaf_mhz) {
+    if (airport.ctaf_mhz &&
+        !(*airport.ctaf_mhz >= rules::kCtafUhf.min && *airport.ctaf_mhz <= rules::kCtafUhf.max)) {
         check_range(result, airport.record_id(), rules::kCtaf, *airport.ctaf_mhz);
     }
     return result;
@@ -108,7 +112,8 @@ ValidationResult Validator::validate(const Navaid& navaid) const {
     check_pattern(result, navaid.record_id(), rules::kNavaidIdent, navaid.ident);
     check_range(result, navaid.record_id(), rules::kLatitude, navaid.position.lat);
     check_range(result, navaid.record_id(), rules::kLongitude, navaid.position.lon);
-    if (navaid.frequency_khz <= 0) {
+    // A TACAN or DME may be identified by its channel alone.
+    if (navaid.frequency_khz <= 0 && navaid.channel.empty()) {
         add_error(result, navaid.record_id(), "frequency_khz", "frequency_positive",
                   "frequency must be greater than zero");
     }
@@ -116,6 +121,14 @@ ValidationResult Validator::validate(const Navaid& navaid) const {
         check_range(result, navaid.record_id(), rules::kMagneticVariation,
                     *navaid.magnetic_variation_deg);
     }
+    return result;
+}
+
+ValidationResult Validator::validate(const Waypoint& waypoint) const {
+    ValidationResult result;
+    check_pattern(result, waypoint.record_id(), rules::kWaypointIdent, waypoint.ident);
+    check_range(result, waypoint.record_id(), rules::kLatitude, waypoint.position.lat);
+    check_range(result, waypoint.record_id(), rules::kLongitude, waypoint.position.lon);
     return result;
 }
 

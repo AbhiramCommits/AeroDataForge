@@ -2,6 +2,7 @@
 #include <iostream>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -15,6 +16,7 @@
 #include "aerodata/nasr_parser.hpp"
 #include "aerodata/publish.hpp"
 #include "aerodata/spatial_index.hpp"
+#include "aerodata/sqlite.hpp"
 #include "aerodata/version.hpp"
 #include "aerodata/wx_decoder.hpp"
 
@@ -30,7 +32,7 @@ void print_help(std::ostream& out) {
     out << "aerodata " << aerodata::version() << " - aeronautical data forge\n\n"
         << "Usage: aerodata <command> [options]\n\n"
         << "Commands:\n"
-        << "  parse-nasr    Parse a NASR fixed-width source file (apt, nav, awy)\n"
+        << "  parse-nasr    Parse a NASR fixed-width source file (apt, nav, awy, fix)\n"
         << "  parse-wx      Decode METAR/TAF text products\n"
         << "  publish       Build a versioned SQLite release database\n"
         << "  query         Spatial queries against airports and airspaces\n"
@@ -42,7 +44,7 @@ void print_help(std::ostream& out) {
 void print_parse_nasr_help(std::ostream& out) {
     out << "Usage: aerodata parse-nasr <file> [options]\n\n"
         << "Options:\n"
-        << "  --type apt|nav|awy   Record type (default: auto-detect from content)\n"
+        << "  --type apt|nav|awy|fix  Record type (default: auto-detect from content)\n"
         << "  --out <file>         Write JSON to a file instead of stdout\n"
         << "  --quarantine <file>  Quarantine JSONL path (default: out/quarantine.jsonl)\n";
 }
@@ -54,7 +56,8 @@ void print_query_help(std::ostream& out) {
         << "  radius    --lat <deg> --lon <deg> --radius <nm> [--method ...] [--apt ...]\n"
         << "  airspace  --lat <deg> --lon <deg> [--airspaces <airspaces.geojson>]\n"
         << "  bench     [--points 25000] [--queries 10000] [--k 5] [--seed 20261117]\n"
-        << "            [--json <file>]\n";
+        << "            [--json <file>]\n"
+        << "            [--db <aerodata.db>]  use the airports, navaids and fixes of a release\n";
 }
 
 void print_parse_wx_help(std::ostream& out) {
@@ -129,6 +132,9 @@ std::string detect_nasr_type(const std::string& path) {
             if (prefix == "NAV") {
                 return "nav";
             }
+            if (line.substr(0, 4) == "FIX1") {
+                return "fix";
+            }
             if (prefix == "AWY" || prefix == "FIX") {
                 return "awy";
             }
@@ -167,8 +173,9 @@ int run_parse_nasr(const std::vector<std::string>& argv) {
     if (type == "auto") {
         type = detect_nasr_type(path);
     }
-    if (type != "apt" && type != "nav" && type != "awy") {
-        std::cerr << "aerodata parse-nasr: cannot determine record type; pass --type apt|nav|awy\n";
+    if (type != "apt" && type != "nav" && type != "awy" && type != "fix") {
+        std::cerr << "aerodata parse-nasr: cannot determine record type; "
+                     "pass --type apt|nav|awy|fix\n";
         return 2;
     }
 
@@ -195,6 +202,16 @@ int run_parse_nasr(const std::vector<std::string>& argv) {
             }
         } else if (type == "nav") {
             auto batch = aerodata::parse_navaid_file(path, validator);
+            lines = batch.lines_read;
+            attempted = batch.records_attempted;
+            parsed_count = batch.records.size();
+            quarantine = batch.quarantine;
+            document["records"] = nlohmann::json::array();
+            for (const auto& record : batch.records) {
+                document["records"].push_back(aerodata::to_json(record));
+            }
+        } else if (type == "fix") {
+            auto batch = aerodata::parse_waypoint_file(path, validator);
             lines = batch.lines_read;
             attempted = batch.records_attempted;
             parsed_count = batch.records.size();
@@ -432,6 +449,49 @@ nlohmann::json nearby_json(const aerodata::NearbyResult& result, const aerodata:
         {"bearing_deg", result.bearing_deg}};
 }
 
+/**
+ * Nearest-k over every indexed airport, navaid and fix in a release. Queries are
+ * real positions moved by up to half a degree, so they follow real point density.
+ */
+aerodata::SpatialBenchmark run_release_benchmark(const std::string& path, std::size_t queries,
+                                                 std::size_t k, unsigned int seed,
+                                                 nlohmann::json& by_table) {
+    if (!std::ifstream(path)) {
+        throw std::runtime_error("release database not found: " + path);
+    }
+    aerodata::Sqlite database(path);
+    std::vector<aerodata::SpatialPoint> points;
+    for (const std::string table : {"airports", "navaids", "fixes"}) {
+        const std::size_t before = points.size();
+        aerodata::Statement select(database, "SELECT t.lat, t.lon FROM " + table + " t JOIN " +
+                                                 table + "_rtree r ON r.id = t.id ORDER BY t.id");
+        while (select.step()) {
+            points.push_back(aerodata::SpatialPoint{
+                static_cast<int>(points.size()) + 1,
+                aerodata::LatLon{select.column_double(0), select.column_double(1)}});
+        }
+        by_table[table] = points.size() - before;
+    }
+    if (points.empty()) {
+        throw std::runtime_error("release has no indexed points: " + path);
+    }
+    std::mt19937 generator(seed);
+    std::uniform_int_distribution<std::size_t> pick(0, points.size() - 1);
+    std::uniform_real_distribution<double> offset(-0.5, 0.5);
+    std::vector<aerodata::LatLon> positions;
+    positions.reserve(queries);
+    while (positions.size() < queries) {
+        const aerodata::LatLon base = points[pick(generator)].position;
+        const aerodata::LatLon moved{base.lat + offset(generator), base.lon + offset(generator)};
+        if (moved.lat >= -90.0 && moved.lat <= 90.0 && moved.lon >= -180.0 && moved.lon <= 180.0) {
+            positions.push_back(moved);
+        }
+    }
+    auto report = aerodata::run_spatial_benchmark(std::move(points), positions, k);
+    report.seed = seed;
+    return report;
+}
+
 int run_query(const std::vector<std::string>& argv) {
     std::string error;
     const auto parsed = parse_arguments(argv, error);
@@ -458,11 +518,25 @@ int run_query(const std::vector<std::string>& argv) {
             std::cerr << "aerodata query bench: points, queries and k must be positive\n";
             return 2;
         }
-        const auto report =
-            aerodata::run_spatial_benchmark(points, queries, k, static_cast<unsigned int>(seed));
+        const auto db_path = option(arguments, "db");
+        aerodata::SpatialBenchmark report;
+        nlohmann::json by_table = nlohmann::json::object();
+        try {
+            report = db_path ? run_release_benchmark(*db_path, queries, k,
+                                                     static_cast<unsigned int>(seed), by_table)
+                             : aerodata::run_spatial_benchmark(points, queries, k,
+                                                               static_cast<unsigned int>(seed));
+        } catch (const std::exception& exception) {
+            std::cerr << "aerodata query bench: " << exception.what() << "\n";
+            return 1;
+        }
         nlohmann::json document;
-        document["dataset"] = {
-            {"source", "synthetic"}, {"points", report.points}, {"seed", report.seed}};
+        document["dataset"] = {{"source", db_path ? "release" : "synthetic"},
+                               {"points", report.points},
+                               {"seed", report.seed}};
+        if (db_path) {
+            document["dataset"]["by_table"] = by_table;
+        }
         document["queries"] = report.queries;
         document["k"] = report.k;
         document["build_ms"] = report.build_ms;
@@ -593,6 +667,7 @@ void print_publish_help(std::ostream& out) {
         << "  --apt <file> --nav <file> --awy <file> --metar <file> --taf <file>\n"
         << "  --out <file>            SQLite release path (out/releases/<id>/aerodata.db)\n\n"
         << "Optional:\n"
+        << "  --fix <file>            FAA subscription FIX file\n"
         << "  --prior-cycle <id>      Prior cycle recorded in release_meta\n";
 }
 
@@ -633,22 +708,29 @@ int run_publish(const std::vector<std::string>& argv) {
     request.apt_path = *apt;
     request.nav_path = *nav;
     request.awy_path = *awy;
+    request.fix_path = option(arguments, "fix").value_or("");
     request.metar_path = *metar;
     request.taf_path = *taf;
     try {
         const auto summary = aerodata::publish_release(request);
-        nlohmann::json document = {{"cycle_id", summary.cycle_id},
-                                   {"output", summary.output_path},
-                                   {"generated_at", summary.generated_at},
-                                   {"counts",
-                                    {{"airports", summary.airports},
-                                     {"navaids", summary.navaids},
-                                     {"airways", summary.airways},
-                                     {"metars", summary.metars},
-                                     {"tafs", summary.tafs},
-                                     {"quarantine", summary.quarantine}}},
-                                   {"records_attempted", summary.records_attempted},
-                                   {"quarantine_rate", summary.quarantine_rate}};
+        nlohmann::json document = {
+            {"cycle_id", summary.cycle_id},
+            {"output", summary.output_path},
+            {"generated_at", summary.generated_at},
+            {"counts",
+             {{"airports", summary.airports},
+              {"navaids", summary.navaids},
+              {"airways", summary.airways},
+              {"fixes", summary.fixes},
+              {"airway_points", summary.airway_points},
+              {"metars", summary.metars},
+              {"tafs", summary.tafs},
+              {"quarantine", summary.quarantine}}},
+            {"airway_points_without_position", summary.airway_points_without_position},
+            {"parse_ms", summary.parse_ms},
+            {"write_ms", summary.write_ms},
+            {"records_attempted", summary.records_attempted},
+            {"quarantine_rate", summary.quarantine_rate}};
         std::cout << document.dump(2) << '\n';
         std::cerr << "publish: cycle=" << summary.cycle_id << " airports=" << summary.airports
                   << " navaids=" << summary.navaids << " airways=" << summary.airways

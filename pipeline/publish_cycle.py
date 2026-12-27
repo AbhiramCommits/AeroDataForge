@@ -28,7 +28,7 @@ import cycle as aircycle
 import diff_report
 
 TABLE_KEYS = diff_report.TABLE_KEYS
-COUNT_TABLES = ("airports", "navaids", "airways", "metars", "tafs")
+COUNT_TABLES = ("airports", "navaids", "airways", "fixes", "metars", "tafs")
 
 
 def read_meta(db_path: str | Path) -> dict[str, str]:
@@ -44,10 +44,9 @@ def meta_json(meta: dict[str, str], key: str) -> Any:
 
 
 def read_keys(db_path: str | Path, table: str) -> set[str]:
-    key = TABLE_KEYS[table]
     connection = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        return {str(row[0]) for row in connection.execute(f"SELECT {key} FROM {table}")}
+        return diff_report.read_keys(connection, table)
     finally:
         connection.close()
 
@@ -163,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apt", default="data/fixtures/nasr_apt.txt")
     parser.add_argument("--nav", default="data/fixtures/nasr_nav.txt")
     parser.add_argument("--awy", default="data/fixtures/nasr_awy.txt")
+    parser.add_argument("--fix", help="FAA subscription FIX file")
     parser.add_argument("--metar", default="data/fixtures/metar_cycle1.txt")
     parser.add_argument("--taf", default="data/fixtures/taf_cycle1.txt")
     parser.add_argument("--cycle-id")
@@ -200,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         "metar": Path(args.metar),
         "taf": Path(args.taf),
     }
+    if args.fix:
+        sources["nasr_fix"] = Path(args.fix)
     # Checksum keys in release_meta use the source basename.
     checksum_sources = {path.name: path for path in sources.values()}
     for path in sources.values():
@@ -232,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         "--taf", str(sources["taf"]),
         "--out", str(db_path),
     ]
+    if args.fix:
+        publish_command += ["--fix", args.fix]
     if prior_db is not None:
         publish_command += ["--prior-cycle", read_meta(prior_db).get("cycle_id", "")]
 

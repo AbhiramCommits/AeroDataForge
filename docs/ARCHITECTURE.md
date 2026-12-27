@@ -82,12 +82,15 @@ Key decisions:
   `kNavColumns`, …). The same tables are used by tests to assert 135/90/25/46
   character boundaries. Every coercion error becomes a `Defect`; no record is
   dropped silently.
+- `nasr_subscription.cpp` reads the real FAA layout, line by line because `APT.txt`
+  alone is 230 MB. `parse_airport_file` and its siblings pick the right parser from the
+  first record. `publish` refuses a file whose stated effective date is another cycle.
 - `validation.cpp` exposes a catalogue of `RangeRule`/`PatternRule` objects.
   Tests iterate the catalogue and check each rule at its boundary and 0.001
   outside it, so adding a rule automatically extends the boundary suite.
 - `wx_decoder.cpp` is a hand-written tokenizer, not a regex-only parser. It
-  expands `DDHHMMZ` against the cycle effective date, supports hour 24 only as
-  a TAF period end, and derives flight category from the lowest BKN/OVC/VV
+  expands `DDHHMMZ` against the cycle effective date, reads hour 24 in a TAF
+  period as the next midnight, and derives flight category from the lowest BKN/OVC/VV
   ceiling and visibility.
 - `spatial_index.cpp` always builds a SQLite in-memory R-tree and geohash
   buckets. A linear scan remains available as the correctness oracle and
@@ -129,7 +132,8 @@ release: the publisher builds a fresh file, commits a transaction, runs an
 integrity check, and only then does the driver gate and diff it.
 
 - Relational tables are the source of truth.
-- `airports_rtree` and `navaids_rtree` are the accelerators used by the API.
+- `airports_rtree` and `navaids_rtree` are the accelerators used by the API; `fixes_rtree`
+  is used by the benchmark.
 - `release_meta` carries cycle/effective date, schema version, checksums,
   counts, quarantine rate, and the prior cycle.
 - `release_diff` carries the serialized diff for `GET /api/v1/diff`.

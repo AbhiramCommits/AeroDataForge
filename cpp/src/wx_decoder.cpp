@@ -156,7 +156,8 @@ struct Wind {
 };
 
 Wind parse_wind(const std::string& token) {
-    static const std::regex pattern(R"(^(VRB|[0-9]{3})([0-9]{2,3})(?:G([0-9]{2,3}))?(KT|MPS)$)");
+    static const std::regex pattern(
+        R"(^(VRB|[0-9]{3})P?([0-9]{2,3})(?:GP?([0-9]{2,3}))?(KT|MPS)$)");
     std::smatch match;
     Wind wind;
     if (!std::regex_match(token, match, pattern)) {
@@ -174,7 +175,11 @@ Wind parse_wind(const std::string& token) {
     }
     wind.speed_kt = speed;
     if (match[3].matched) {
-        wind.gust_kt = std::stoi(match[3].str());
+        int gust = std::stoi(match[3].str());
+        if (match[4].str() == "MPS") {
+            gust = static_cast<int>(std::lround(gust * 1.943844));
+        }
+        wind.gust_kt = gust;
     }
     return wind;
 }
@@ -263,9 +268,18 @@ Visibility parse_visibility(const std::vector<std::string>& tokens, std::size_t&
             return result;
         }
     }
-    // Four-digit metre visibility (e.g. 9999).
-    if (token.size() == 4 && token.find_first_not_of("0123456789") == std::string::npos) {
-        const int meters = std::stoi(token);
+    // Whole kilometres, used by some automatic stations (e.g. 20KM).
+    if (token.size() > 2 && token.size() <= 4 && token.substr(token.size() - 2) == "KM" &&
+        token.find_first_not_of("0123456789") == token.size() - 2) {
+        result.sm = std::stod(token.substr(0, token.size() - 2)) / 1.609344;
+        result.matched = true;
+        return result;
+    }
+    // Four-digit metre visibility (e.g. 9999), or 9999NDV from an automatic station.
+    const std::string digits =
+        token.size() == 7 && token.substr(4) == "NDV" ? token.substr(0, 4) : token;
+    if (digits.size() == 4 && digits.find_first_not_of("0123456789") == std::string::npos) {
+        const int meters = std::stoi(digits);
         if (meters >= 0 && meters <= 9999) {
             result.sm = meters / 1609.344;
             result.matched = true;
@@ -275,7 +289,7 @@ Visibility parse_visibility(const std::vector<std::string>& tokens, std::size_t&
 }
 
 std::optional<CloudLayer> parse_cloud(const std::string& token) {
-    static const std::regex pattern(R"(^(FEW|SCT|BKN|OVC|VV)([0-9]{3})(CB|TCU)?$)");
+    static const std::regex pattern(R"(^(FEW|SCT|BKN|OVC|VV)([0-9]{3})(CB|TCU|///)?$)");
     std::smatch match;
     if (!std::regex_match(token, match, pattern)) {
         return std::nullopt;
@@ -425,9 +439,11 @@ std::optional<Metar> decode_metar(const std::string& raw_text, const RefDate& re
     }
 
     bool have_time = false;
+    bool have_temperature = false;  // a later "///" group must not blank the reading
     while (index < tokenized.tokens.size()) {
         const std::string& token = tokenized.tokens[index];
-        if (token == "RMK") {
+        // A trend forecast after the observation must not overwrite the observed values.
+        if (token == "RMK" || token == "TEMPO" || token == "BECMG" || token == "NOSIG") {
             break;
         }
         if (token == "AUTO") {
@@ -453,7 +469,8 @@ std::optional<Metar> decode_metar(const std::string& raw_text, const RefDate& re
             ++index;
             continue;
         }
-        const Visibility visibility = parse_visibility(tokenized.tokens, index);
+        const Visibility visibility =
+            metar.visibility_sm ? Visibility{} : parse_visibility(tokenized.tokens, index);
         if (visibility.matched) {
             metar.visibility_sm = visibility.sm;
             metar.is_cavok = visibility.cavok;
@@ -473,8 +490,11 @@ std::optional<Metar> decode_metar(const std::string& raw_text, const RefDate& re
         std::optional<double> temp;
         std::optional<double> dewpoint;
         bool temp_matched = false;
-        parse_temperature_pair(token, temp, dewpoint, temp_matched);
+        if (!have_temperature) {
+            parse_temperature_pair(token, temp, dewpoint, temp_matched);
+        }
         if (temp_matched) {
+            have_temperature = temp.has_value();
             metar.temp_c = temp;
             metar.dewpoint_c = dewpoint;
             ++index;
@@ -553,7 +573,8 @@ std::optional<Taf> decode_taf(const std::string& raw_text, const RefDate& refere
     const int to_day = std::stoi(validity[3].str());
     const int to_hour = std::stoi(validity[4].str());
     std::string error;
-    const auto from = resolve_time(from_day, from_hour, 0, reference, false, error);
+    // Forecasters do write 24 for a start hour; it means 00 on the next day.
+    const auto from = resolve_time(from_day, from_hour, 0, reference, true, error);
     if (!from) {
         add_defect(defects, id, "valid_from", "taf_validity_range", error);
         return std::nullopt;
@@ -607,7 +628,13 @@ std::optional<Taf> decode_taf(const std::string& raw_text, const RefDate& refere
             ++index;
             continue;
         }
-        if (token == "TEMPO" || token == "BECMG") {
+        // PROB30/PROB40 opens its own period; "PROB30 TEMPO" is one group, not two.
+        const bool probable = token == "PROB30" || token == "PROB40";
+        if (probable && index + 1 < tokenized.tokens.size() &&
+            (tokenized.tokens[index + 1] == "TEMPO" || tokenized.tokens[index + 1] == "INTER")) {
+            ++index;
+        }
+        if (probable || token == "TEMPO" || token == "BECMG" || token == "INTER") {
             if (index + 1 >= tokenized.tokens.size() ||
                 !std::regex_match(tokenized.tokens[index + 1], validity_pattern)) {
                 add_defect(defects, id, "period", "taf_change_period_format",
@@ -617,7 +644,7 @@ std::optional<Taf> decode_taf(const std::string& raw_text, const RefDate& refere
             std::smatch change;
             std::regex_match(tokenized.tokens[index + 1], change, validity_pattern);
             const auto change_from = resolve_time(
-                std::stoi(change[1].str()), std::stoi(change[2].str()), 0, reference, false, error);
+                std::stoi(change[1].str()), std::stoi(change[2].str()), 0, reference, true, error);
             if (!change_from) {
                 add_defect(defects, id, "period.from", "taf_change_range", error);
                 return std::nullopt;
@@ -633,7 +660,9 @@ std::optional<Taf> decode_taf(const std::string& raw_text, const RefDate& refere
                            token + " period end is not after its start");
                 return std::nullopt;
             }
-            start_change(token == "TEMPO" ? TafPeriodType::TEMPO : TafPeriodType::BECMG,
+            start_change(probable           ? TafPeriodType::PROB
+                         : token == "BECMG" ? TafPeriodType::BECMG
+                                            : TafPeriodType::TEMPO,
                          *change_from, std::optional<std::string>(*change_to));
             index += 2;
             continue;
@@ -677,7 +706,11 @@ std::optional<Taf> decode_taf(const std::string& raw_text, const RefDate& refere
         for (std::size_t j = i + 1; j < taf.periods.size(); ++j) {
             if (taf.periods[j].type == TafPeriodType::FM ||
                 taf.periods[j].type == TafPeriodType::BECMG) {
-                period.to = taf.periods[j].from;
+                // A change that starts with this period leaves it in force until the change is
+                // done.
+                const bool immediate = taf.periods[j].type == TafPeriodType::BECMG &&
+                                       taf.periods[j].from <= period.from;
+                period.to = immediate ? taf.periods[j].to : taf.periods[j].from;
                 break;
             }
         }

@@ -28,6 +28,10 @@ to run the C++ tests, and the service tests use the releases committed under
 
 ## Fixture data
 
+`data/fixtures/nasr_subscription/` holds unmodified records from the FAA NASR
+subscription effective 2026-12-24, a US government work, except that the owner and
+manager contact columns are blank. Everything else is as follows.
+
 The NASR-style fixed-width records, METAR/TAF products, and sample airspace
 polygons in `data/fixtures/` are hand-curated for this project from
 public-domain FAA/NOAA data formats. They are not operational aviation data and

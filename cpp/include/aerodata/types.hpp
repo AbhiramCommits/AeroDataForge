@@ -25,11 +25,26 @@ struct Airport {
     std::optional<double> ctaf_mhz;
     int runway_count = 0;
     std::string effective_date;
+    std::string facility_type;  // AIRPORT, HELIPORT, ...; empty in the fixture layout
+    std::string status;         // O, CI or CP; empty in the fixture layout
 
     [[nodiscard]] std::string record_id() const { return faa_id; }
+    /** Closed indefinitely (CI) or permanently (CP). */
+    [[nodiscard]] bool closed() const { return status == "CI" || status == "CP"; }
 };
 
-enum class NavaidType { VOR, VORTAC, NDB, DME, TACAN };
+enum class NavaidType {
+    VOR,
+    VORTAC,
+    NDB,
+    DME,
+    TACAN,
+    VOR_DME,
+    NDB_DME,
+    FAN_MARKER,
+    MARINE_NDB,
+    VOT
+};
 
 [[nodiscard]] const char* to_string(NavaidType type);
 [[nodiscard]] std::optional<NavaidType> navaid_type_from_string(const std::string& text);
@@ -42,27 +57,48 @@ struct Navaid {
     std::optional<double> magnetic_variation_deg;
     std::string state;
     std::string name;
+    std::string city;     // empty in the fixture layout
+    std::string channel;  // TACAN channel such as 77X
+    std::string status;   // e.g. OPERATIONAL IFR; empty in the fixture layout
+
+    [[nodiscard]] std::string record_id() const { return ident; }
+    [[nodiscard]] bool decommissioned() const { return status == "DECOMMISSIONED"; }
+};
+
+/** A named point from the NASR FIX file. */
+struct Waypoint {
+    std::string ident;
+    std::string state;
+    std::string icao_region;
+    std::string use;  // REP-PT, WAYPOINT, CNF, ...
+    LatLon position;
 
     [[nodiscard]] std::string record_id() const { return ident; }
 };
 
+/** One point along an airway. */
 struct Fix {
     std::string ident;
     LatLon position;
 };
 
-enum class AirwayType { Victor, Jet, Rnav };
+enum class AirwayType { Victor, Jet, Rnav, Colored };
 
 [[nodiscard]] const char* to_string(AirwayType type);
 [[nodiscard]] std::optional<AirwayType> airway_type_from_string(const std::string& text);
+/** V, J, Q/T/TK (RNAV) or A/B/G/R (colored). */
+[[nodiscard]] std::optional<AirwayType> airway_type_from_prefix(const std::string& letters);
 
 struct Airway {
     std::string designator;
+    std::string region;  // blank for the contiguous US, A for Alaska, H for Hawaii
     AirwayType type = AirwayType::Victor;
     std::vector<Fix> sequence;
     std::string effective_date;
 
-    [[nodiscard]] std::string record_id() const { return designator; }
+    [[nodiscard]] std::string record_id() const {
+        return region.empty() ? designator : designator + "/" + region;
+    }
 };
 
 enum class CloudCover { FEW, SCT, BKN, OVC, VV };
@@ -75,7 +111,7 @@ struct CloudLayer {
     int base_ft = 0;
 };
 
-enum class FlightCategory { VFR, MVFR, IFR, LIFR };
+enum class FlightCategory { VFR, MVFR, IFR, LIFR, UNKNOWN };
 
 [[nodiscard]] const char* to_string(FlightCategory category);
 [[nodiscard]] std::optional<FlightCategory> flight_category_from_string(const std::string& text);
@@ -101,7 +137,7 @@ struct Metar {
     [[nodiscard]] std::string record_id() const { return station; }
 };
 
-enum class TafPeriodType { BASE, FM, TEMPO, BECMG };
+enum class TafPeriodType { BASE, FM, TEMPO, BECMG, PROB };
 
 [[nodiscard]] const char* to_string(TafPeriodType type);
 
@@ -129,7 +165,10 @@ struct Taf {
     [[nodiscard]] std::string record_id() const { return station; }
 };
 
-/** Derive the standard VFR/MVFR/IFR/LIFR category from ceiling and visibility. */
+/**
+ * Derive the standard VFR/MVFR/IFR/LIFR category from ceiling and visibility.
+ * Without a visibility the category is UNKNOWN rather than an optimistic VFR.
+ */
 FlightCategory derive_flight_category(const std::optional<double>& visibility_sm,
                                       const std::vector<CloudLayer>& clouds);
 

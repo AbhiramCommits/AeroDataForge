@@ -39,12 +39,6 @@ std::size_t compare_results(const std::vector<std::vector<NearbyResult>>& expect
 
 SpatialBenchmark run_spatial_benchmark(std::size_t points, std::size_t queries, std::size_t k,
                                        unsigned int seed) {
-    SpatialBenchmark report;
-    report.points = points;
-    report.queries = queries;
-    report.k = k;
-    report.seed = seed;
-
     std::mt19937 generator(seed);
     std::uniform_real_distribution<double> latitude(24.0, 49.5);
     std::uniform_real_distribution<double> longitude(-125.0, -66.5);
@@ -60,6 +54,19 @@ SpatialBenchmark run_spatial_benchmark(std::size_t points, std::size_t queries, 
     for (std::size_t i = 0; i < queries; ++i) {
         query_points.push_back(LatLon{latitude(generator), longitude(generator)});
     }
+
+    SpatialBenchmark report = run_spatial_benchmark(std::move(dataset), query_points, k);
+    report.seed = seed;
+    return report;
+}
+
+SpatialBenchmark run_spatial_benchmark(std::vector<SpatialPoint> dataset,
+                                       const std::vector<LatLon>& query_points, std::size_t k) {
+    const std::size_t queries = query_points.size();
+    SpatialBenchmark report;
+    report.points = dataset.size();
+    report.queries = queries;
+    report.k = k;
 
     const auto build_start = Clock::now();
     SpatialIndex index(std::move(dataset));

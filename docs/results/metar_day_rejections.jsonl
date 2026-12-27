@@ -1,0 +1,2 @@
+{"defects":[{"detail":"value 33.08 outside [25, 32]","field":"altimeter_inhg","record_id":"KTRK","rule":"altimeter_range","severity":"ERROR"}],"raw_text":"METAR KTRK 261650Z 15014KT 1SM SN BKN011 OVC023 01/00 A3308","record_id":"KTRK","source":"data/live/metar_day.txt"}
+{"defects":[{"detail":"value 33.08 outside [25, 32]","field":"altimeter_inhg","record_id":"KTRK","rule":"altimeter_range","severity":"ERROR"}],"raw_text":"METAR KTRK 261550Z 20012KT 1/2SM SN OVC011 01/00 A3308","record_id":"KTRK","source":"data/live/metar_day.txt"}

@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <vector>
+
+#include "aerodata/spatial_index.hpp"
 
 namespace aerodata {
 
@@ -30,5 +33,9 @@ struct SpatialBenchmark {
  */
 SpatialBenchmark run_spatial_benchmark(std::size_t points, std::size_t queries, std::size_t k,
                                        unsigned int seed);
+
+/** The same benchmark over given points, with query positions chosen by the caller. */
+SpatialBenchmark run_spatial_benchmark(std::vector<SpatialPoint> dataset,
+                                       const std::vector<LatLon>& query_points, std::size_t k);
 
 }  // namespace aerodata

@@ -1,0 +1,171 @@
+{
+  "cycle_id": "2026-CYCLE-13",
+  "records_attempted": 101618,
+  "published": {
+    "airports": 19453,
+    "airways": 1229,
+    "fixes": 70170,
+    "metars": 5230,
+    "navaids": 2642,
+    "quarantine": 23,
+    "tafs": 2871
+  },
+  "rejected": 23,
+  "rules": [
+    {
+      "source": "APT.txt",
+      "rule": "ctaf_range",
+      "count": 1,
+      "examples": [
+        {
+          "record": "07AL",
+          "detail": "value 34.5 outside [118, 144]"
+        }
+      ]
+    },
+    {
+      "source": "metar.txt",
+      "rule": "required_group",
+      "count": 1,
+      "examples": [
+        {
+          "record": "CWND",
+          "detail": "METAR has no DDHHMMZ observation time",
+          "raw": "METAR CWND M01/M01 RMK SOG 13 2014 T10111007"
+        }
+      ]
+    },
+    {
+      "source": "taf.txt",
+      "rule": "required_group",
+      "count": 2,
+      "examples": [
+        {
+          "record": "SPJL",
+          "detail": "TAF has no DDHHMMZ issue time",
+          "raw": "TAF SPJL NIL TAF SPNC 271110Z 2712/2812 08004KT 9999 FEW020 BKN080 TX29/2719Z TN17/2811Z BECMG 2716/2718 06014KT BECMG 2800/2802 07004KT"
+        },
+        {
+          "record": "KNUW",
+          "detail": "TAF has no DDHHMMZ issue time",
+          "raw": "TAF KNUW 2707/2807 16020G32KT 9999 VCSH FEW010 SCT020 OVC050 640309 641204 540009 540909 541807 QNH2992INS TEMPO 2707/2712 OVC020 BECMG 2713/2715 14020G30KT 9999 VCSH BKN050 BKN070 OVC090 640309 64120"
+        }
+      ]
+    },
+    {
+      "source": "taf.txt",
+      "rule": "taf_change_order",
+      "count": 3,
+      "examples": [
+        {
+          "record": "KRIV",
+          "detail": "BECMG period end is not after its start",
+          "raw": "TAF KRIV 271205Z 2712/2818 VRB04KT 9999 SKC 510705 QNH3010INS BECMG 2721/2722 02009KT 9999 SKC 510006 QNH3008INS WND 300V060 TEMPO 2722/2801 02010G15KT BECMG 2804/2804 VRB04KT 9999 SKC QNH3000INS WND "
+        },
+        {
+          "record": "KBIF",
+          "detail": "BECMG period end is not after its start",
+          "raw": "TAF KBIF 271200Z 2712/2818 VRB06KT 9999 SKC 510008 QNH3014INS BECMG 2716/2617 16012KT 9999 SKC 510008 QNH3015INS BECMG 2722/2723 VRB06KT 9999 SKC 520008 QNH3014INS BECMG 2805/2806 01012KT 9999 SKC 510"
+        },
+        {
+          "record": "PLCH",
+          "detail": "PROB40 period end is not after its start",
+          "raw": "TAF PLCH 271111Z 2712/2812 04008KT 9999 SCT018 BKN040 PROB40 TEMPO 2712/2712 5000 TSRA BKN015 FEW017CB"
+        }
+      ]
+    },
+    {
+      "source": "taf.txt",
+      "rule": "taf_change_period_format",
+      "count": 4,
+      "examples": [
+        {
+          "record": "GUCY",
+          "detail": "BECMG is not followed by a DDHH/DDHH period",
+          "raw": "TAF GUCY 271100Z 2712/2818 29006KT 5000 HZ NSC BECMG TEMPO 2717/2722 VRB02KT SCT110"
+        },
+        {
+          "record": "ORBI",
+          "detail": "TEMPO is not followed by a DDHH/DDHH period",
+          "raw": "TAF ORBI 271100Z 2712/2812 13015KT 8000 NSC BECMG 2720/2722 15015G25K T TEMPO 2802/2805 4000 BR BECMG 2809/2811 BKN030 OVC080 TEMPO 2810/28 12 6000 - TSRA FEW025CB"
+        },
+        {
+          "record": "ORKK",
+          "detail": "PROB30 is not followed by a DDHH/DDHH period",
+          "raw": "TAF ORKK 271100Z 2712/2812 09005KT 9999 SCT030 BKN100 PROB30 2802/280 8 5000 SHRA"
+        },
+        {
+          "record": "OIAA",
+          "detail": "PROB40 is not followed by a DDHH/DDHH period",
+          "raw": "TAF OIAA 270530Z 2706/2812 14006KT 6000 NSC TEMPO 2718/2720 3000 BR/HZ TEMPO 2724/2805 1000 BR PROB40 0500 FG BECMG 2808/2810 6000 FEW035CB SCT040 BKN090"
+        }
+      ]
+    },
+    {
+      "source": "taf.txt",
+      "rule": "taf_change_range",
+      "count": 1,
+      "examples": [
+        {
+          "record": "OIMM",
+          "detail": "day 87 is outside [1, 31]",
+          "raw": "TAF OIMM 270530Z 2706/2812 12004KT 8000 NSC BECMG 2716/2718 24008KT PROB30 TEMPO 8701/2804 4000 HZ"
+        }
+      ]
+    },
+    {
+      "source": "taf.txt",
+      "rule": "valid_period_order",
+      "count": 3,
+      "examples": [
+        {
+          "record": "KNYL",
+          "detail": "forecast end is not after start",
+          "raw": "TAF KNYL 270800Z 2708/2814 02006KT 9999 SKC QNH3026INS FM272100 34011KT 9999 SKC QNH3020INS FM281400 03007KT 9999 SKC QNH3022INS TX19/2721Z TN06/2712Z"
+        },
+        {
+          "record": "KNFG",
+          "detail": "forecast end is not after start",
+          "raw": "TAF KNFG 270800Z 2708/2814 02005KT 9999 SKC QNH3026INS FM272100 27008KT 9999 SKC QNH3020INS FM281400 04007KT 9999 SKC QNH3022INS TX25/2721Z TN05/2712Z"
+        },
+        {
+          "record": "MGPB",
+          "detail": "forecast end is not after start",
+          "raw": "TAF MGPB 270500Z 2706/2806 27006KT 9999 SCT016 SCT090 TX28/2720Z TN19/2712Z TEMPO 2707/2710 DZ BKN016 BKN080 ECMG 2615/2617 33006KT SCT018 SCT090 BECMG 2701/2703 00000KT"
+        }
+      ]
+    },
+    {
+      "source": "taf.txt",
+      "rule": "within_taf_validity",
+      "count": 9,
+      "examples": [
+        {
+          "record": "FMMI",
+          "detail": "forecast ends after the TAF validity period",
+          "raw": "TAF FMMI 271100Z 2712/2818 08008KT 9999 FEW020CB BKN023 PROB30 TEMPO 2713/2718 VRB15G25KT 4500 TSRA BECMG 2818/2820 FEW017 BKN020 BECMG 2808/2812 BKN020CB PROB30 TEMPO 2812/2818 4500 TSRA"
+        },
+        {
+          "record": "SACO",
+          "detail": "forecast ends after the TAF validity period",
+          "raw": "TAF SACO 271100Z 2712/2812 VRB03KT CAVOK TX30/2718Z TN16/2809Z BECMG 2715/2718 05015KT BECMG 2800/2802 34005KT BECMG 2809/2912 02005KT"
+        },
+        {
+          "record": "HTGW",
+          "detail": "forecast ends after the TAF validity period",
+          "raw": "TAF HTGW 271100Z 2712/2812 13010KT 9999 SCT025 FEW027CB BKN080 BECMG 2715/2818 TSRA"
+        },
+        {
+          "record": "GLRB",
+          "detail": "forecast ends after the TAF validity period",
+          "raw": "TAF GLRB 271100Z 2712/2812 22010KT 9999 BKN017 FEW026CB TEMPO 2713/2817 BKN016 FEW025CB BECMG 2718/2720 18006KT TS BKN015 FEW024CB"
+        },
+        {
+          "record": "SASJ",
+          "detail": "forecast ends after the TAF validity period",
+          "raw": "TAF SASJ 271100Z 2712/2812 30005KT CAVOK TX25/2818Z TN16/2809Z BECMG 2718/2821 09005KT 9999 FEW030 FEW050TCU TEMPO 2800/2806 7000 TS -SHRA SCT030 FEW040TCU BKN045 BECMG 2809/2812 VRB03KT 9999 OVC045"
+        }
+      ]
+    }
+  ]
+}

@@ -18,18 +18,24 @@ std::optional<Enum> lookup(const std::array<std::pair<const char*, Enum>, N>& ta
     return std::nullopt;
 }
 
-constexpr std::array<std::pair<const char*, NavaidType>, 5> kNavaidTypes{{
+constexpr std::array<std::pair<const char*, NavaidType>, 10> kNavaidTypes{{
     {"VOR", NavaidType::VOR},
     {"VORTAC", NavaidType::VORTAC},
     {"NDB", NavaidType::NDB},
     {"DME", NavaidType::DME},
     {"TACAN", NavaidType::TACAN},
+    {"VOR/DME", NavaidType::VOR_DME},
+    {"NDB/DME", NavaidType::NDB_DME},
+    {"FAN MARKER", NavaidType::FAN_MARKER},
+    {"MARINE NDB", NavaidType::MARINE_NDB},
+    {"VOT", NavaidType::VOT},
 }};
 
-constexpr std::array<std::pair<const char*, AirwayType>, 3> kAirwayTypes{{
+constexpr std::array<std::pair<const char*, AirwayType>, 4> kAirwayTypes{{
     {"VICTOR", AirwayType::Victor},
     {"JET", AirwayType::Jet},
     {"RNAV", AirwayType::Rnav},
+    {"COLORED", AirwayType::Colored},
 }};
 
 constexpr std::array<std::pair<const char*, CloudCover>, 5> kCloudCovers{{
@@ -40,11 +46,12 @@ constexpr std::array<std::pair<const char*, CloudCover>, 5> kCloudCovers{{
     {"VV", CloudCover::VV},
 }};
 
-constexpr std::array<std::pair<const char*, FlightCategory>, 4> kCategories{{
+constexpr std::array<std::pair<const char*, FlightCategory>, 5> kCategories{{
     {"VFR", FlightCategory::VFR},
     {"MVFR", FlightCategory::MVFR},
     {"IFR", FlightCategory::IFR},
     {"LIFR", FlightCategory::LIFR},
+    {"UNKNOWN", FlightCategory::UNKNOWN},
 }};
 
 }  // namespace
@@ -61,6 +68,16 @@ const char* to_string(NavaidType type) {
             return "DME";
         case NavaidType::TACAN:
             return "TACAN";
+        case NavaidType::VOR_DME:
+            return "VOR/DME";
+        case NavaidType::NDB_DME:
+            return "NDB/DME";
+        case NavaidType::FAN_MARKER:
+            return "FAN MARKER";
+        case NavaidType::MARINE_NDB:
+            return "MARINE NDB";
+        case NavaidType::VOT:
+            return "VOT";
     }
     return "VOR";
 }
@@ -77,12 +94,30 @@ const char* to_string(AirwayType type) {
             return "JET";
         case AirwayType::Rnav:
             return "RNAV";
+        case AirwayType::Colored:
+            return "COLORED";
     }
     return "VICTOR";
 }
 
 std::optional<AirwayType> airway_type_from_string(const std::string& text) {
     return lookup(kAirwayTypes, text);
+}
+
+std::optional<AirwayType> airway_type_from_prefix(const std::string& letters) {
+    if (letters == "V") {
+        return AirwayType::Victor;
+    }
+    if (letters == "J") {
+        return AirwayType::Jet;
+    }
+    if (letters == "Q" || letters == "T" || letters == "TK") {
+        return AirwayType::Rnav;
+    }
+    if (letters == "A" || letters == "B" || letters == "G" || letters == "R") {
+        return AirwayType::Colored;
+    }
+    return std::nullopt;
 }
 
 const char* to_string(CloudCover cover) {
@@ -115,6 +150,8 @@ const char* to_string(FlightCategory category) {
             return "IFR";
         case FlightCategory::LIFR:
             return "LIFR";
+        case FlightCategory::UNKNOWN:
+            return "UNKNOWN";
     }
     return "VFR";
 }
@@ -133,12 +170,17 @@ const char* to_string(TafPeriodType type) {
             return "TEMPO";
         case TafPeriodType::BECMG:
             return "BECMG";
+        case TafPeriodType::PROB:
+            return "PROB";
     }
     return "BASE";
 }
 
 FlightCategory derive_flight_category(const std::optional<double>& visibility_sm,
                                       const std::vector<CloudLayer>& clouds) {
+    if (!visibility_sm) {
+        return FlightCategory::UNKNOWN;
+    }
     // A ceiling is the lowest broken/overcast layer or vertical visibility.
     std::optional<int> ceiling_ft;
     for (const auto& layer : clouds) {

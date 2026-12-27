@@ -12,6 +12,7 @@
 
 #include "aerodata/json_io.hpp"
 #include "aerodata/nasr_parser.hpp"
+#include "aerodata/nasr_subscription.hpp"
 #include "aerodata/sha256.hpp"
 #include "aerodata/sqlite.hpp"
 #include "aerodata/validation.hpp"
@@ -64,7 +65,9 @@ CREATE TABLE airports (
     elevation_ft INTEGER,
     ownership TEXT,
     ctaf_mhz REAL,
-    runway_count INTEGER
+    runway_count INTEGER,
+    facility_type TEXT,
+    status TEXT
 );
 CREATE TABLE navaids (
     id INTEGER PRIMARY KEY,
@@ -73,12 +76,26 @@ CREATE TABLE navaids (
     lat REAL NOT NULL,
     lon REAL NOT NULL,
     frequency_khz INTEGER,
-    magnetic_variation_deg REAL
+    magnetic_variation_deg REAL,
+    name TEXT,
+    city TEXT,
+    channel TEXT,
+    status TEXT
+);
+CREATE TABLE fixes (
+    id INTEGER PRIMARY KEY,
+    ident TEXT NOT NULL,
+    state TEXT,
+    icao_region TEXT,
+    use TEXT,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL
 );
 CREATE TABLE airways (
     id INTEGER PRIMARY KEY,
     designator TEXT NOT NULL,
-    fix_count INTEGER NOT NULL
+    fix_count INTEGER NOT NULL,
+    region TEXT
 );
 CREATE TABLE airway_fixes (
     id INTEGER PRIMARY KEY,
@@ -132,11 +149,13 @@ CREATE TABLE release_diff (
 CREATE INDEX idx_airports_faa_id ON airports(faa_id);
 CREATE INDEX idx_airports_icao_id ON airports(icao_id);
 CREATE INDEX idx_navaids_ident ON navaids(ident);
+CREATE INDEX idx_fixes_ident ON fixes(ident);
 CREATE INDEX idx_airways_designator ON airways(designator);
 CREATE INDEX idx_metars_station ON metars(station);
 CREATE INDEX idx_tafs_station ON tafs(station);
 CREATE VIRTUAL TABLE airports_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
 CREATE VIRTUAL TABLE navaids_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
+CREATE VIRTUAL TABLE fixes_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
 )sql";
 
 json defects_json(const std::vector<Defect>& defects) {
@@ -175,11 +194,25 @@ PublishSummary publish_release(const PublishRequest& request) {
     const RefDate reference = reference_from_effective_date(request.effective_date);
     const Validator validator;
 
+    // A subscription states its own effective date; refuse to file it under another cycle.
+    for (const auto& path : {request.apt_path, request.nav_path, request.awy_path}) {
+        const std::string stated = subscription::effective_date(path);
+        if (!stated.empty() && stated != request.effective_date) {
+            throw std::runtime_error(basename_of(path) + " is effective " + stated + ", not " +
+                                     request.effective_date);
+        }
+    }
+
+    const auto started = std::chrono::steady_clock::now();
     auto airports = parse_airport_file(request.apt_path, validator);
     auto navaids = parse_navaid_file(request.nav_path, validator);
     auto airways = parse_airway_file(request.awy_path, validator);
+    auto fixes = request.fix_path.empty() ? ParseBatch<Waypoint>{}
+                                          : parse_waypoint_file(request.fix_path, validator);
     auto metars = parse_metar_file(request.metar_path, reference, validator);
     auto tafs = parse_taf_file(request.taf_path, reference, validator);
+
+    const auto parsed = std::chrono::steady_clock::now();
 
     std::vector<QuarantinedRecord> quarantine;
     auto append = [&quarantine](const std::vector<QuarantinedRecord>& source) {
@@ -188,12 +221,13 @@ PublishSummary publish_release(const PublishRequest& request) {
     append(airports.quarantine);
     append(navaids.quarantine);
     append(airways.quarantine);
+    append(fixes.quarantine);
     append(metars.quarantine);
     append(tafs.quarantine);
 
     const std::size_t attempted = airports.records_attempted + navaids.records_attempted +
-                                  airways.records_attempted + metars.records_attempted +
-                                  tafs.records_attempted;
+                                  airways.records_attempted + fixes.records_attempted +
+                                  metars.records_attempted + tafs.records_attempted;
     const double rate =
         attempted == 0 ? 0.0
                        : static_cast<double>(quarantine.size()) / static_cast<double>(attempted);
@@ -212,12 +246,18 @@ PublishSummary publish_release(const PublishRequest& request) {
     checksums[basename_of(request.apt_path)] = sha256_file(request.apt_path);
     checksums[basename_of(request.nav_path)] = sha256_file(request.nav_path);
     checksums[basename_of(request.awy_path)] = sha256_file(request.awy_path);
+    if (!request.fix_path.empty()) {
+        checksums[basename_of(request.fix_path)] = sha256_file(request.fix_path);
+    }
     checksums[basename_of(request.metar_path)] = sha256_file(request.metar_path);
     checksums[basename_of(request.taf_path)] = sha256_file(request.taf_path);
 
-    const json counts = {{"airports", airports.records.size()}, {"navaids", navaids.records.size()},
-                         {"airways", airways.records.size()},   {"metars", metars.records.size()},
-                         {"tafs", tafs.records.size()},         {"quarantine", quarantine.size()}};
+    json counts = {{"airports", airports.records.size()}, {"navaids", navaids.records.size()},
+                   {"airways", airways.records.size()},   {"metars", metars.records.size()},
+                   {"tafs", tafs.records.size()},         {"quarantine", quarantine.size()}};
+    if (!request.fix_path.empty()) {
+        counts["fixes"] = fixes.records.size();
+    }
     const std::string generated_at = now_utc();
 
     Sqlite database(output_path);
@@ -226,10 +266,10 @@ PublishSummary publish_release(const PublishRequest& request) {
     database.exec("BEGIN IMMEDIATE;");
 
     {
-        Statement insert(
-            database,
-            "INSERT INTO airports(id, faa_id, icao_id, name, lat, lon, elevation_ft, "
-            "ownership, ctaf_mhz, runway_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        Statement insert(database,
+                         "INSERT INTO airports(id, faa_id, icao_id, name, lat, lon, elevation_ft, "
+                         "ownership, ctaf_mhz, runway_count, facility_type, status) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         for (std::size_t i = 0; i < airports.records.size(); ++i) {
             const auto& airport = airports.records[i];
             insert.bind(1, static_cast<int>(i + 1));
@@ -250,6 +290,8 @@ PublishSummary publish_release(const PublishRequest& request) {
                 insert.bind_null(9);
             }
             insert.bind(10, airport.runway_count);
+            insert.bind(11, airport.facility_type);
+            insert.bind(12, airport.status);
             insert.step();
             insert.reset();
         }
@@ -257,7 +299,8 @@ PublishSummary publish_release(const PublishRequest& request) {
     {
         Statement insert(database,
                          "INSERT INTO navaids(id, ident, type, lat, lon, frequency_khz, "
-                         "magnetic_variation_deg) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                         "magnetic_variation_deg, name, city, channel, status) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         for (std::size_t i = 0; i < navaids.records.size(); ++i) {
             const auto& navaid = navaids.records[i];
             insert.bind(1, static_cast<int>(i + 1));
@@ -271,13 +314,18 @@ PublishSummary publish_release(const PublishRequest& request) {
             } else {
                 insert.bind_null(7);
             }
+            insert.bind(8, navaid.name);
+            insert.bind(9, navaid.city);
+            insert.bind(10, navaid.channel);
+            insert.bind(11, navaid.status);
             insert.step();
             insert.reset();
         }
     }
     {
         Statement insert_airway(database,
-                                "INSERT INTO airways(id, designator, fix_count) VALUES (?, ?, ?)");
+                                "INSERT INTO airways(id, designator, fix_count, region) "
+                                "VALUES (?, ?, ?, ?)");
         Statement insert_fix(database,
                              "INSERT INTO airway_fixes(id, airway_id, seq, ident, lat, lon) "
                              "VALUES (?, ?, ?, ?, ?, ?)");
@@ -288,6 +336,7 @@ PublishSummary publish_release(const PublishRequest& request) {
             insert_airway.bind(1, airway_id);
             insert_airway.bind(2, airway.designator);
             insert_airway.bind(3, static_cast<int>(airway.sequence.size()));
+            insert_airway.bind(4, airway.region);
             insert_airway.step();
             insert_airway.reset();
             for (std::size_t seq = 0; seq < airway.sequence.size(); ++seq) {
@@ -301,6 +350,23 @@ PublishSummary publish_release(const PublishRequest& request) {
                 insert_fix.step();
                 insert_fix.reset();
             }
+        }
+    }
+    {
+        Statement insert(database,
+                         "INSERT INTO fixes(id, ident, state, icao_region, use, lat, lon) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)");
+        for (std::size_t i = 0; i < fixes.records.size(); ++i) {
+            const auto& fix = fixes.records[i];
+            insert.bind(1, static_cast<int>(i + 1));
+            insert.bind(2, fix.ident);
+            insert.bind(3, fix.state);
+            insert.bind(4, fix.icao_region);
+            insert.bind(5, fix.use);
+            insert.bind(6, fix.position.lat);
+            insert.bind(7, fix.position.lon);
+            insert.step();
+            insert.reset();
         }
     }
     {
@@ -411,12 +477,17 @@ PublishSummary publish_release(const PublishRequest& request) {
         put("prior_cycle", request.prior_cycle);
     }
 
+    // Closed airports and decommissioned navaids stay in their tables but out of the
+    // spatial indexes, so nearest and bounding-box queries never return them.
     database.exec(
         "INSERT INTO airports_rtree(id, min_lat, max_lat, min_lon, max_lon) "
-        "SELECT id, lat, lat, lon, lon FROM airports;");
+        "SELECT id, lat, lat, lon, lon FROM airports WHERE status NOT IN ('CI', 'CP');");
     database.exec(
         "INSERT INTO navaids_rtree(id, min_lat, max_lat, min_lon, max_lon) "
-        "SELECT id, lat, lat, lon, lon FROM navaids;");
+        "SELECT id, lat, lat, lon, lon FROM navaids WHERE status <> 'DECOMMISSIONED';");
+    database.exec(
+        "INSERT INTO fixes_rtree(id, min_lat, max_lat, min_lon, max_lon) "
+        "SELECT id, lat, lat, lon, lon FROM fixes;");
     database.exec("COMMIT;");
 
     {
@@ -433,11 +504,21 @@ PublishSummary publish_release(const PublishRequest& request) {
     summary.airports = airports.records.size();
     summary.navaids = navaids.records.size();
     summary.airways = airways.records.size();
+    summary.fixes = fixes.records.size();
+    for (const auto& airway : airways.records) {
+        summary.airway_points += airway.sequence.size();
+    }
+    summary.airway_points_without_position = airways.points_without_position;
     summary.metars = metars.records.size();
     summary.tafs = tafs.records.size();
     summary.quarantine = quarantine.size();
     summary.records_attempted = attempted;
     summary.quarantine_rate = rate;
+    const auto milliseconds = [](auto from, auto to) {
+        return std::chrono::duration<double, std::milli>(to - from).count();
+    };
+    summary.parse_ms = milliseconds(started, parsed);
+    summary.write_ms = milliseconds(parsed, std::chrono::steady_clock::now());
     return summary;
 }
 
