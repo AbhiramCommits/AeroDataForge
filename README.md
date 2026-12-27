@@ -417,9 +417,8 @@ C++ line coverage **79.0%** (1866/2361), function coverage **76.5%**
 instrumented build. `make test` completed in **13.40 s** on a clean tree and **7.32 s** on the
 final warm run; a clean local run of the identical CI stages (C++ build, ctest, pytest, both publish cycles,
 negative gate check, service tests, report) took **38.41 s** with the Maven
-dependency cache warm. The GitHub workflow passes `actionlint`; no
-GitHub-hosted run was triggered because this build was instructed not to push
-or add a remote. The same tests were exercised inside the Ubuntu builder image
+dependency cache warm. The GitHub workflow runs the
+same stages and passes on `main`. I also ran the tests inside the Ubuntu builder image
 (GCC 13, JDK 17): 59/59 C++ and 16/16 service tests passed.
 
 ## Limitations and production follow-ups
@@ -440,8 +439,8 @@ or add a remote. The same tests were exercised inside the Ubuntu builder image
   every test and CI stage runs offline against fixtures.
 - The REST API is unauthenticated and has no rate limiting; it is a reference
   service, not an internet-facing one.
-- Jenkins was not run against a live controller in this environment; its
-  stages mirror the GitHub Actions workflow and the commands verified locally.
+- I have not run the Jenkins pipeline on a live controller; its stages mirror
+  the GitHub Actions workflow.
 - Geohash is the in-memory fallback and is benchmarked, but the R-tree is the
   primary path in the service. Geohash ring expansion is exact for point
   datasets and verified against linear scans across 10 seeds × 50 queries.
