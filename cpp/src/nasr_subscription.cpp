@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 
@@ -182,7 +183,7 @@ ParseBatch<Airport> parse_airports(const std::string& path, const Validator& val
         Airport airport;
         Defects defects;
     };
-    std::optional<Pending> pending;
+    std::unique_ptr<Pending> pending;
     const auto flush = [&] {
         if (pending) {
             finish(batch, path, pending->id, pending->raw, std::move(pending->airport),
@@ -241,7 +242,7 @@ ParseBatch<Airport> parse_airports(const std::string& path, const Validator& val
                     "not a decimal number: '" + ctaf_text + "'");
             }
         }
-        pending = std::move(next);
+        pending = std::make_unique<Pending>(std::move(next));
     });
     flush();
     return batch;
@@ -338,7 +339,7 @@ ParseBatch<Airway> parse_airways(const std::string& path, const Validator& valid
         Defects defects;
         long previous_sequence = 0;
     };
-    std::optional<Pending> pending;
+    std::unique_ptr<Pending> pending;
     std::string effective;
     const auto flush = [&] {
         if (pending) {
@@ -363,7 +364,7 @@ ParseBatch<Airway> parse_airways(const std::string& path, const Validator& valid
             pending->airway.region != region) {
             flush();
             ++batch.records_attempted;
-            pending.emplace();
+            pending = std::make_unique<Pending>();
             pending->airway.designator = designator;
             pending->airway.region = region;
             pending->airway.effective_date = effective;
